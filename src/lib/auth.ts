@@ -81,6 +81,6 @@ export function permissionError(message = 'Acesso restrito à equipe clínica') 
 }
 
 export function sessionCookieOptions(request: NextRequest, maxAge: number) {
-  const secure = request.nextUrl.protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https' || process.env.SESSION_COOKIE_SECURE === 'true'
+  const secure = process.env.NODE_ENV === 'production' || request.nextUrl.protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https' || process.env.SESSION_COOKIE_SECURE === 'true'
   return { httpOnly: true, secure, sameSite: 'lax' as const, path: '/', maxAge }
 }

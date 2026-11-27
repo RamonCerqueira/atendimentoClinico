@@ -60,6 +60,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ sucesso: true, data: pacientes, clientes: pacientes }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
   } catch (error) {
     console.error('Falha ao carregar idosos elegíveis', error)
-    return NextResponse.json({ sucesso: false, mensagem: error instanceof Error ? error.message : 'Não foi possível carregar idosos com escala elegível.' }, { status: 500 })
+    return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível carregar idosos com escala elegível.' }, { status: 500 })
   }
 }

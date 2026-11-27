@@ -65,8 +65,12 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
   const denied = requireClinicalAccess(request)
   if (denied) return denied
   try {
+    await ensureAtendimentoClinicoTables()
     const codCli = Number(params.id)
     const userId = Number(request.headers.get('x-user-id'))
+    if (!Number.isInteger(codCli) || codCli < 1 || !Number.isInteger(userId)) {
+      return NextResponse.json({ sucesso: false, mensagem: 'Paciente ou profissional inválido' }, { status: 400 })
+    }
     const visitId = Number(request.nextUrl.searchParams.get('visitaId'))
     if (Number.isInteger(visitId) && visitId > 0) {
       await prisma.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId=${visitId}`
@@ -74,7 +78,8 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
       await prisma.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
     }
     return NextResponse.json({ sucesso: true })
-  } catch {
+  } catch (error) {
+    console.error('Falha ao remover rascunho clínico', error)
     return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível remover o rascunho clínico' }, { status: 500 })
   }
 }

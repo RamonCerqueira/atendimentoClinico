@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   if (!actor) return NextResponse.json({ sucesso: false, mensagem: 'Sessão expirada' }, { status: 401 })
   try {
     const date = request.nextUrl.searchParams.get('data') || brazilDateKey(new Date())!
-    const patients = await getVisitEligiblePatients(date, '', 500)
+    const patients = await getVisitEligiblePatients(date, '', 500, '', false, true)
     const scaleIds = Array.from(new Set(patients.map(patient => Number(patient.escala_id)).filter(id => Number.isInteger(id) && id > 0)))
     const assignmentRows = scaleIds.length ? await prisma.$queryRaw<Array<{ Pedido: number; CodInd: number | null }>>(Prisma.sql`
       SELECT Pedido, CodInd FROM Servico WHERE Pedido IN (${Prisma.join(scaleIds)} ) AND COALESCE(CodInd,0)>0

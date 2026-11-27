@@ -46,10 +46,11 @@ export async function GET(request: NextRequest) {
     if (Number.isInteger(nurseId) && nurseId > 0) filters.push(Prisma.sql`v.EnfermeiraCodUsu = ${nurseId}`)
     if (Number.isInteger(patientId) && patientId > 0) filters.push(Prisma.sql`v.CodCli = ${patientId}`)
     if (patientSearch) {
+      const escapedSearch = `%${patientSearch.replace(/[\[%_]/g, value => `[${value}]`)}%`
       const numericId = Number(patientSearch.replace(/^#/, ''))
       filters.push(Number.isInteger(numericId) && numericId > 0
-        ? Prisma.sql`(c.Cliente LIKE ${`%${patientSearch}%`} OR c.Razao LIKE ${`%${patientSearch}%`} OR v.CodCli = ${numericId})`
-        : Prisma.sql`(c.Cliente LIKE ${`%${patientSearch}%`} OR c.Razao LIKE ${`%${patientSearch}%`})`)
+        ? Prisma.sql`(c.Cliente LIKE ${escapedSearch} OR c.Razao LIKE ${escapedSearch} OR v.CodCli = ${numericId})`
+        : Prisma.sql`(c.Cliente LIKE ${escapedSearch} OR c.Razao LIKE ${escapedSearch})`)
     }
     if (Number.isInteger(ageMin) && ageMin >= 0) filters.push(Prisma.sql`DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)), dn.DataNascimento) > CAST(v.DataHora AS date) THEN 1 ELSE 0 END >= ${ageMin}`)
     if (Number.isInteger(ageMax) && ageMax >= 0) filters.push(Prisma.sql`DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)), dn.DataNascimento) > CAST(v.DataHora AS date) THEN 1 ELSE 0 END <= ${ageMax}`)

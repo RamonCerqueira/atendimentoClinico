@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
-import { hasScaleForPatientOnDate } from '@/lib/clinicalPatientEligibility'
+import { hasScaleForPatientOnDate, isValidDateKey } from '@/lib/clinicalPatientEligibility'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -17,6 +17,9 @@ export async function GET(request: NextRequest) {
     const isAdmin = hasPrivilegedAccess(request)
     const start = request.nextUrl.searchParams.get('inicio') || new Date().toISOString().slice(0, 10)
     const end = request.nextUrl.searchParams.get('fim') || start
+    if (!isValidDateKey(start) || !isValidDateKey(end)) {
+      return NextResponse.json({ sucesso: false, mensagem: 'Período de consulta inválido' }, { status: 400 })
+    }
     const rows = await prisma.$queryRaw<any[]>`
       SELECT v.VisitaId, v.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente,
         c.Endereco, c.Bairro, c.Cidade, v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.Status,
@@ -34,7 +37,10 @@ export async function GET(request: NextRequest) {
       WHERE LTRIM(RTRIM(ISNULL(Perfil, ''))) = '6' AND AtendimentoClinico = 1
       ORDER BY Usuario
     `
-    return NextResponse.json({ sucesso: true, visitas: rows, enfermeiras: enfermeiras.map(user => ({ id: user.CodUsu, nome: user.Usuario || `Usuário ${user.CodUsu}` })) })
+    return NextResponse.json(
+      { sucesso: true, visitas: rows, enfermeiras: enfermeiras.map(user => ({ id: user.CodUsu, nome: user.Usuario || `Usuário ${user.CodUsu}` })) },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    )
   } catch (error) {
     console.error('Falha ao listar visitas clínicas', error)
     return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível carregar a agenda clínica' }, { status: 500 })

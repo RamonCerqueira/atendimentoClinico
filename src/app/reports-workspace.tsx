@@ -75,10 +75,13 @@ export default function ReportsWorkspace() {
   }, [filters, section, periodRange])
 
   useEffect(() => {
+    if (section === 'auditoria') return
     let live = true
+    const controller = new AbortController()
     const load = async () => {
+      if (document.hidden) return
       try {
-        const response = await fetch(`/api/atendimento-clinico/relatorios${query ? `?${query}` : ''}`, { cache: 'no-store' })
+        const response = await fetch(`/api/atendimento-clinico/relatorios${query ? `?${query}` : ''}`, { cache: 'no-store', signal: controller.signal })
         const result = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(result.mensagem || 'Não foi possível carregar o relatório.')
         if (!live) return
@@ -86,16 +89,16 @@ export default function ReportsWorkspace() {
         setUpdatedAt(new Date())
         setError('')
       } catch (caught) {
-        if (live) setError(caught instanceof Error ? caught.message : 'Não foi possível carregar o relatório.')
+        if (live && !(caught instanceof DOMException && caught.name === 'AbortError')) setError(caught instanceof Error ? caught.message : 'Não foi possível carregar o relatório.')
       } finally {
         if (live) setLoading(false)
       }
     }
     setLoading(true)
-    void load()
+    const timer = window.setTimeout(() => { void load() }, 250)
     const interval = window.setInterval(load, 30_000)
-    return () => { live = false; window.clearInterval(interval) }
-  }, [query, refreshKey])
+    return () => { live = false; window.clearTimeout(timer); window.clearInterval(interval); controller.abort() }
+  }, [query, refreshKey, section])
 
   const resetFilters = () => setFilters({ dataInicio: '', dataFim: '', enfermeira: '', buscaIdoso: '', idadeMin: '', idadeMax: '', regiao: '', status: '' })
   const averages = data.resumo.mediasSatisfacao || {}
@@ -113,7 +116,7 @@ export default function ReportsWorkspace() {
     link.href = url
     link.download = `satisfacao-contratante-${period}-${periodRange.start}-${periodRange.end}.csv`
     link.click()
-    URL.revokeObjectURL(url)
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   return <div className="report-workspace">

@@ -51,10 +51,10 @@ function VitalTrend({ evolutions }: { evolutions: Evolution[] }) {
   const gridLabels = [max, min + span / 2, min].map(value => Number(value.toFixed(1)))
   return <section className="panel vital-trend-panel" aria-labelledby="vital-trend-title">
     <div className="panel-heading"><div><div className="flex items-center gap-2"><TrendingUp size={18} className="text-[var(--brand)]" /><h2 id="vital-trend-title">Evolução dos sinais</h2></div><p>Leituras registradas nas últimas 12 evoluções disponíveis.</p></div><span className="history-count">{points.length} {points.length === 1 ? 'leitura' : 'leituras'}</span></div>
+    <div className="vital-trend-tabs" role="tablist" aria-label="Selecionar sinal vital">
+      {vitalMetrics.map(item => <button key={item.key} type="button" role="tab" aria-selected={metricKey === item.key} className={metricKey === item.key ? 'active' : ''} onClick={() => setMetricKey(item.key)}>{item.label}</button>)}
+    </div>
     {points.length ? <>
-      <div className="vital-trend-tabs" role="tablist" aria-label="Selecionar sinal vital">
-        {vitalMetrics.map(item => <button key={item.key} type="button" role="tab" aria-selected={metricKey === item.key} className={metricKey === item.key ? 'active' : ''} onClick={() => setMetricKey(item.key)}>{item.label}</button>)}
-      </div>
       <div className="vital-trend-chart"><svg viewBox="0 0 720 198" role="img" aria-label={`${metric.label}: ${points.length} leituras ao longo do tempo`}>
         {[30, 96, 162].map(y => <line key={y} x1="42" y1={y} x2="678" y2={y} className="vital-trend-grid" />)}
         {gridLabels.map((label, index) => <text key={index} x="4" y={34 + index * 66} className="vital-trend-label">{label}</text>)}
@@ -62,7 +62,7 @@ function VitalTrend({ evolutions }: { evolutions: Evolution[] }) {
         {coords.map((point, index) => <g key={`${point.date}-${index}`}><circle cx={point.x} cy={point.y} r="5" className="vital-trend-dot"><title>{`${new Date(point.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}: ${point.value} ${metric.unit}`}</title></circle>{(index === 0 || index === coords.length - 1 || index % 3 === 0) && <text x={point.x} y="190" textAnchor="middle" className="vital-trend-date">{new Date(point.date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}</text>}</g>)}
       </svg></div>
       <p className="vital-trend-caption">{metric.label} · {metric.unit}. Visualização de registros; interprete junto ao contexto clínico do paciente.</p>
-    </> : <div className="history-empty"><div className="empty-icon"><HeartPulse size={21} /></div><span>Ainda não há leituras suficientes para este gráfico.</span></div>}
+    </> : <div className="history-empty"><div className="empty-icon"><HeartPulse size={21} /></div><span>Ainda não há leituras suficientes para {metric.label.toLowerCase()}.</span></div>}
   </section>
 }
 

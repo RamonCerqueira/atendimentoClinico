@@ -1,12 +1,13 @@
 import { prisma } from '@/lib/prisma'
 import { isValidDateKey } from '@/lib/clinicalPatientEligibility'
 
-export async function getVisitEligiblePatients(dateKey: string, search = '', limit = 8, neighborhood = '', exactNeighborhood = false) {
+export async function getVisitEligiblePatients(dateKey: string, search = '', limit = 8, neighborhood = '', exactNeighborhood = false, allowEmptySearch = false) {
   if (!isValidDateKey(dateKey)) throw new Error('A data de referência informada é inválida.')
-  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit) || 8))
+  const maxLimit = allowEmptySearch ? 500 : 50
+  const safeLimit = Math.max(1, Math.min(maxLimit, Math.floor(limit) || 8))
   const query = search.trim().slice(0, 100)
   const neighborhoodQuery = neighborhood.trim().slice(0, 100)
-  if (!query && !neighborhoodQuery) return []
+  if (!allowEmptySearch && !query && !neighborhoodQuery) return []
   const like = `%${query.replace(/[\[%_]/g, value => `[${value}]`)}%`
   const neighborhoodLike = `%${neighborhoodQuery.replace(/[\[%_]/g, value => `[${value}]`)}%`
   const numeric = Number(query.replace(/^#/, ''))

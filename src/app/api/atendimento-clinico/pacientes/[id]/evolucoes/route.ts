@@ -24,8 +24,9 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, CodCli)
       VALUES (${Number(request.headers.get('x-user-id'))}, N'PRONTUARIO_CONSULTADO', N'EVOLUCOES', ${codCli})
     `
-    return NextResponse.json({ sucesso: true, evolucoes: rows })
-  } catch {
+    return NextResponse.json({ sucesso: true, evolucoes: rows }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
+  } catch (error) {
+    console.error('Falha ao carregar histórico clínico', error)
     return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível carregar o histórico clínico' }, { status: 500 })
   }
 }
@@ -53,43 +54,46 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     const value = (key: string, max = 2000) => String(body[key] ?? '').trim().slice(0, max) || null
     const lista = (key: string) => JSON.stringify(Array.isArray(body[key]) ? body[key].map(String).slice(0, 20) : [])
     const rating = (key: string) => Number.isInteger(body[key]) && body[key] >= 1 && body[key] <= 5 ? Number(body[key]) : null
-    const inserted = await prisma.$queryRaw<any[]>`
-      INSERT INTO AtendimentoClinicoEvolucao
-        (CodCli, EnfermeiraCodUsu, VisitaId, DataHora, PressaoArterial, Spo2,
-         FrequenciaCardiaca, Temperatura, FrequenciaRespiratoria, Hgt, Consciencia,
-         CondicaoGeral, Pele, Observacoes, PossuiLpp, LocalizacaoLpp, GrauLpp,
-         Curativos, Lesoes, Satisfacao, SatisfacaoMonitoramentoSemana,
-         SatisfacaoMonitoramentoFimSemana, SatisfacaoEquipeManha, SatisfacaoEquipeTarde,
-         SatisfacaoMonitoramentoComunicacao, SatisfacaoSuporteEnfermagem,
-         SatisfacaoCuidadoresDia, SatisfacaoCuidadoresNoite)
-      OUTPUT INSERTED.EvolucaoId, INSERTED.CodCli, INSERTED.EnfermeiraCodUsu, INSERTED.DataHora
-      VALUES (${codCli}, ${userId}, ${Number.isInteger(visitId) ? visitId : null},
-        SYSUTCDATETIME(), ${value('pa', 30)}, ${value('spo2', 20)}, ${value('fc', 20)},
-        ${value('temperatura', 20)}, ${value('fr', 20)}, ${value('hgt', 20)},
-        ${value('consciencia', 30)}, ${value('condicaoGeral', 30)}, ${lista('pele')},
-        ${value('observacoes')}, ${value('lpp', 10)}, ${value('localizacaoLpp', 300)},
-        ${value('grauLpp', 50)}, ${lista('curativos')}, ${value('lesoes')}, ${value('satisfacao')},
-        ${rating('satisfacaoMonitoramentoSemana')}, ${rating('satisfacaoMonitoramentoFimSemana')},
-        ${rating('satisfacaoEquipeManha')}, ${rating('satisfacaoEquipeTarde')},
-        ${rating('satisfacaoMonitoramentoComunicacao')}, ${rating('satisfacaoSuporteEnfermagem')},
-        ${rating('satisfacaoCuidadoresDia')}, ${rating('satisfacaoCuidadoresNoite')})
-    `
-    if (Number.isInteger(visitId)) {
-      await prisma.$executeRaw`UPDATE AtendimentoClinicoVisita SET Status = N'REALIZADA', FinalizadoEm = SYSUTCDATETIME() WHERE VisitaId = ${visitId} AND CodCli = ${codCli}`
-    }
-    await prisma.$executeRaw`
-      INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli)
-      VALUES (${userId}, N'EVOLUCAO_CRIADA', N'EVOLUCAO', ${String(inserted[0].EvolucaoId)}, ${codCli})
-    `
-    if (Number.isInteger(visitId)) await prisma.$executeRaw`
-      INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli)
-      VALUES (${userId}, N'VISITA_FINALIZADA', N'VISITA', ${String(visitId)}, ${codCli})
-    `
-    if (Number.isInteger(visitId)) {
-      await prisma.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId=${visitId}`
-    } else {
-      await prisma.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
-    }
+    const inserted = await prisma.$transaction(async tx => {
+      const rows = await tx.$queryRaw<any[]>`
+        INSERT INTO AtendimentoClinicoEvolucao
+          (CodCli, EnfermeiraCodUsu, VisitaId, DataHora, PressaoArterial, Spo2,
+           FrequenciaCardiaca, Temperatura, FrequenciaRespiratoria, Hgt, Consciencia,
+           CondicaoGeral, Pele, Observacoes, PossuiLpp, LocalizacaoLpp, GrauLpp,
+           Curativos, Lesoes, Satisfacao, SatisfacaoMonitoramentoSemana,
+           SatisfacaoMonitoramentoFimSemana, SatisfacaoEquipeManha, SatisfacaoEquipeTarde,
+           SatisfacaoMonitoramentoComunicacao, SatisfacaoSuporteEnfermagem,
+           SatisfacaoCuidadoresDia, SatisfacaoCuidadoresNoite)
+        OUTPUT INSERTED.EvolucaoId, INSERTED.CodCli, INSERTED.EnfermeiraCodUsu, INSERTED.DataHora
+        VALUES (${codCli}, ${userId}, ${Number.isInteger(visitId) ? visitId : null},
+          SYSUTCDATETIME(), ${value('pa', 30)}, ${value('spo2', 20)}, ${value('fc', 20)},
+          ${value('temperatura', 20)}, ${value('fr', 20)}, ${value('hgt', 20)},
+          ${value('consciencia', 30)}, ${value('condicaoGeral', 30)}, ${lista('pele')},
+          ${value('observacoes')}, ${value('lpp', 10)}, ${value('localizacaoLpp', 300)},
+          ${value('grauLpp', 50)}, ${lista('curativos')}, ${value('lesoes')}, ${value('satisfacao')},
+          ${rating('satisfacaoMonitoramentoSemana')}, ${rating('satisfacaoMonitoramentoFimSemana')},
+          ${rating('satisfacaoEquipeManha')}, ${rating('satisfacaoEquipeTarde')},
+          ${rating('satisfacaoMonitoramentoComunicacao')}, ${rating('satisfacaoSuporteEnfermagem')},
+          ${rating('satisfacaoCuidadoresDia')}, ${rating('satisfacaoCuidadoresNoite')})
+      `
+      if (Number.isInteger(visitId)) {
+        await tx.$executeRaw`UPDATE AtendimentoClinicoVisita SET Status = N'REALIZADA', FinalizadoEm = SYSUTCDATETIME() WHERE VisitaId = ${visitId} AND CodCli = ${codCli}`
+      }
+      await tx.$executeRaw`
+        INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli)
+        VALUES (${userId}, N'EVOLUCAO_CRIADA', N'EVOLUCAO', ${String(rows[0].EvolucaoId)}, ${codCli})
+      `
+      if (Number.isInteger(visitId)) await tx.$executeRaw`
+        INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli)
+        VALUES (${userId}, N'VISITA_FINALIZADA', N'VISITA', ${String(visitId)}, ${codCli})
+      `
+      if (Number.isInteger(visitId)) {
+        await tx.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId=${visitId}`
+      } else {
+        await tx.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
+      }
+      return rows
+    })
     return NextResponse.json({ sucesso: true, evolucao: inserted[0] }, { status: 201 })
   } catch (error) {
     console.error('Falha ao salvar evolução clínica', error)

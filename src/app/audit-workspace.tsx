@@ -4,7 +4,10 @@ import { useEffect, useState } from 'react'
 import { Download, RefreshCw, ShieldCheck } from 'lucide-react'
 
 type AuditRow = { AuditoriaId: number; CodUsu: number; Profissional: string; Acao: string; Entidade: string; EntidadeId?: string | null; CodCli?: number | null; NomePaciente?: string | null; Detalhes?: string | null; CriadoEm: string }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
 
 export default function AuditWorkspace() {
   const [rows, setRows] = useState<AuditRow[]>([])
@@ -14,21 +17,26 @@ export default function AuditWorkspace() {
 
   useEffect(() => {
     let current = true
-    const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value))
-    setLoading(true)
-    fetch(`/api/atendimento-clinico/auditoria${params.size ? `?${params}` : ''}`, { cache: 'no-store' })
-      .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.mensagem || 'Não foi possível carregar a auditoria.'); return data })
-      .then(data => { if (current) { setRows(data.registros || []); setError('') } })
-      .catch(caught => { if (current) setError(caught instanceof Error ? caught.message : 'Não foi possível carregar a auditoria.') })
-      .finally(() => { if (current) setLoading(false) })
-    return () => { current = false }
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value))
+      setLoading(true)
+      fetch(`/api/atendimento-clinico/auditoria${params.size ? `?${params}` : ''}`, { cache: 'no-store', signal: controller.signal })
+        .then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.mensagem || 'Não foi possível carregar a auditoria.'); return data })
+        .then(data => { if (current) { setRows(data.registros || []); setError('') } })
+        .catch(caught => { if (current && !(caught instanceof DOMException && caught.name === 'AbortError')) setError(caught instanceof Error ? caught.message : 'Não foi possível carregar a auditoria.') })
+        .finally(() => { if (current) setLoading(false) })
+    }, 250)
+    return () => { current = false; window.clearTimeout(timer); controller.abort() }
   }, [filters])
 
   function exportCsv() {
     const headers = ['Data e hora', 'Profissional', 'Ação', 'Entidade', 'Idoso', 'Detalhes']
     const values = rows.map(row => [new Date(row.CriadoEm).toLocaleString('pt-BR'), row.Profissional, row.Acao, row.Entidade, row.NomePaciente || (row.CodCli ? `Idoso #${row.CodCli}` : ''), row.Detalhes || ''])
     const csv = [headers, ...values].map(line => line.map(value => `"${String(value).replace(/"/g, '""')}"`).join(';')).join('\r\n')
-    const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' })); link.download = `auditoria-clinica-${today()}.csv`; link.click(); URL.revokeObjectURL(link.href)
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a'); link.href = url; link.download = `auditoria-clinica-${today()}.csv`; link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   return <div className="audit-workspace">

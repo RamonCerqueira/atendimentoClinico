@@ -2,25 +2,25 @@
    this is the single active visual system, replacing premium.css. */
 :root {
   color-scheme: light;
-  --ink: #302a30; --muted: #6b616b; --subtle: #776d77;
-  --paper: #f5f2ef; --white: #fffefd; --line: #e6dfdb;
-  --brand: #87465f; --brand-dark: #69324a; --brand-pale: #f6eaf0;
-  --teal: #246b60; --teal-pale: #e7f3ed;
-  --blue: #426881; --blue-pale: #edf2f6;
-  --amber: #916025; --amber-pale: #faf1dd;
-  --red: #ab3d49; --red-pale: #fbecef; --danger: var(--red); --danger-pale: var(--red-pale);
-  --radius: 18px; --shadow: 0 2px 5px #302a3003, 0 12px 32px #302a3005;
-  --shadow-lg: 0 20px 70px #302a3029;
+  --ink: #1b2834; --muted: #586a78; --subtle: #738492;
+  --paper: #f7f9fa; --white: #ffffff; --line: #e3eaef;
+  --brand: #d83882; --brand-dark: #b02568; --brand-pale: #fdf0f6;
+  --teal: #1b8fa6; --teal-pale: #eaf7fa;
+  --blue: #239ab2; --blue-pale: #edf8fb;
+  --amber: #9a6520; --amber-pale: #fbf3df;
+  --red: #c0394b; --red-pale: #fceeef; --danger: var(--red); --danger-pale: var(--red-pale);
+  --radius: 18px; --shadow: 0 2px 5px #1b283405, 0 12px 32px #1b283408;
+  --shadow-lg: 0 20px 70px #1b283429;
   --font-inter: 'Inter Variable'; --font-jakarta: 'Plus Jakarta Sans Variable';
   --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
   --font-display: var(--font-jakarta), var(--font-sans);
 }
 :root[data-theme="dark"] {
-  color-scheme: dark; --ink: #f2eae9; --muted: #c0b4bb; --subtle: #aa9ba5;
-  --paper: #19171b; --white: #242127; --line: #3b333e;
-  --brand: #e3a5bd; --brand-dark: #f2c4d4; --brand-pale: #412936;
-  --teal: #85ccb6; --teal-pale: #223c35; --blue: #a0bed5; --blue-pale: #263640;
-  --amber: #e8c08a; --amber-pale: #3b3123; --red: #f2a7af; --red-pale: #432a32;
+  color-scheme: dark; --ink: #eef3f7; --muted: #b0c0cc; --subtle: #8fa2b0;
+  --paper: #111820; --white: #18222c; --line: #283644;
+  --brand: #f06aa8; --brand-dark: #f7a3ca; --brand-pale: #3a1e2e;
+  --teal: #6cc5d5; --teal-pale: #19353d; --blue: #6cc5d5; --blue-pale: #19353d;
+  --amber: #e8c08a; --amber-pale: #3b3123; --red: #f29ca6; --red-pale: #43242b;
   --shadow: 0 8px 26px #0000001a; --shadow-lg: 0 20px 70px #0008;
 }
 html { scroll-padding-top: 100px; }

@@ -1289,3 +1289,138 @@ button:disabled { opacity: .55; cursor: not-allowed; }
     background: var(--white) !important;
   }
 }
+
+/* === Sidebar Moderna (sem cara de botão) & Calendário Operacional Informativo === */
+.main-nav {
+  gap: 2px !important;
+}
+.nav-item {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  position: relative;
+  padding: 9px 12px !important;
+  border-radius: 10px !important;
+  color: var(--muted) !important;
+  font-weight: 500 !important;
+  transition: color .15s ease, background .15s ease !important;
+}
+.nav-item:hover {
+  background: rgba(24, 36, 46, .04) !important;
+  color: var(--ink) !important;
+}
+:root[data-theme="dark"] .nav-item:hover {
+  background: rgba(255, 255, 255, .05) !important;
+}
+.nav-item.active {
+  background: color-mix(in srgb, var(--brand) 10%, transparent) !important;
+  color: var(--brand-dark) !important;
+  font-weight: 650 !important;
+  box-shadow: none !important;
+}
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand);
+}
+.nav-icon-box {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  transition: background .15s ease, color .15s ease;
+}
+.nav-item.active .nav-icon-box {
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--brand) !important;
+}
+
+/* Split-View com Calendário Amplo à esquerda e Painel do Dia à direita */
+.agenda-split {
+  grid-template-columns: minmax(0, 1.5fr) minmax(340px, 0.92fr) !important;
+  gap: 20px !important;
+}
+.agenda-calendar-col {
+  position: static !important;
+}
+.agenda-primary-col {
+  position: sticky;
+  top: 72px;
+}
+.calendar-month-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.calendar-month-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.calendar-month-summary strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.calendar-day-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.calendar-day-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand-dark);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.agenda-calendar-col .calendar-day {
+  min-height: 92px !important;
+  padding: 7px !important;
+  border-radius: 10px !important;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent) !important;
+  background: var(--white) !important;
+}
+.agenda-calendar-col .calendar-day.outside-month {
+  background: color-mix(in srgb, var(--paper) 65%, transparent) !important;
+  opacity: .55;
+}
+.agenda-calendar-col .calendar-day.selected {
+  background: color-mix(in srgb, var(--brand-pale) 70%, var(--white)) !important;
+  border-color: var(--brand) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 25%, transparent) !important;
+}
+.agenda-calendar-col .calendar-day.is-today .calendar-day-select {
+  background: var(--brand) !important;
+  color: #fff !important;
+  border-radius: 999px !important;
+  width: 24px !important;
+  height: 24px !important;
+  display: inline-grid !important;
+  place-items: center !important;
+}
+@media (max-width: 1180px) {
+  .agenda-split {
+    grid-template-columns: 1fr !important;
+  }
+  .agenda-primary-col {
+    position: static !important;
+  }
+}

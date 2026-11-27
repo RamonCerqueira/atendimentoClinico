@@ -46,10 +46,23 @@ export default function VisitCalendar({ month, selectedDate, visits, filterValue
     visitsByDate.set(key, [...(visitsByDate.get(key) || []), visit])
   }
   const today = dateKey(new Date())
+  const monthActive = visits.filter(v => v.Status !== 'CANCELADA')
+  const monthCompleted = monthActive.filter(v => v.Status === 'REALIZADA').length
+  const monthPending = monthActive.filter(v => v.Status === 'PENDENTE').length
+  const monthConfirmed = monthActive.filter(v => ['CONFIRMADA', 'EM_ATENDIMENTO'].includes(v.Status)).length
 
   return <section className="panel calendar-panel" aria-label="Calendário de visitas">
     <div className="calendar-heading">
-      <div><span className="eyebrow">VISÃO MENSAL</span><h2>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(month)}</h2></div>
+      <div>
+        <span className="eyebrow">CALENDÁRIO OPERACIONAL</span>
+        <h2>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(month)}</h2>
+        <div className="calendar-month-summary">
+          <span><strong>{monthActive.length}</strong> no mês</span>
+          <span><i className="calendar-dot confirmed" />{monthConfirmed} confirmadas</span>
+          <span><i className="calendar-dot pending" />{monthPending} pendentes</span>
+          <span><i className="calendar-dot completed" />{monthCompleted} realizadas</span>
+        </div>
+      </div>
       <div className="calendar-heading-tools">
         {!loading && !loadError && filterOptions.length > 1 && <label className="calendar-neighborhood-filter"><MapPin size={16} aria-hidden="true" /><span>Bairro</span><select value={filterValue} onChange={event => onFilterChange(event.target.value)} aria-label="Filtrar visitas do calendário por bairro"><option value="">Todos os bairros</option>{filterOptions.map(name => <option value={name} key={name}>{name}</option>)}</select></label>}
         <div className="calendar-navigation"><button className="icon-button" onClick={() => onChangeMonth(-1)} aria-label="Mês anterior"><ChevronLeft size={18} /></button><button className="secondary today-button" onClick={() => onSelectDate(today)}>Hoje</button><button className="icon-button" onClick={() => onChangeMonth(1)} aria-label="Próximo mês"><ChevronRight size={18} /></button></div>
@@ -65,7 +78,10 @@ export default function VisitCalendar({ month, selectedDate, visits, filterValue
         const inMonth = date.getMonth() === month.getMonth()
         const isPastDay = key < today
         return <div aria-label={`${date.toLocaleDateString('pt-BR')}, ${dayVisits.length} visitas${isPastDay ? ', data anterior a hoje' : ''}`} onDragOver={event => { if (draggingVisit && !isPastDay) event.preventDefault() }} onDrop={event => { event.preventDefault(); const visitId = Number(event.dataTransfer.getData('text/plain')) || draggingVisit; if (visitId && !isPastDay) onMoveVisit(visitId, key); setDraggingVisit(null) }} key={key} className={`calendar-day ${inMonth ? '' : 'outside-month'} ${key === selectedDate ? 'selected' : ''} ${key === today ? 'is-today' : ''} ${isPastDay ? 'past-day' : ''} ${draggingVisit && !isPastDay ? 'drop-enabled' : ''}`}>
-          <button type="button" className="calendar-day-select" aria-pressed={key === selectedDate} onClick={() => onSelectDate(key)}>{date.getDate()}</button>
+          <div className="calendar-day-top">
+            <button type="button" className="calendar-day-select" aria-pressed={key === selectedDate} onClick={() => onSelectDate(key)}>{date.getDate()}</button>
+            {dayVisits.length > 0 && <span className="calendar-day-badge" title={`${dayVisits.length} ${dayVisits.length === 1 ? 'visita' : 'visitas'}`}>{dayVisits.length}</span>}
+          </div>
           {dayVisits.length > 0 && <div className="calendar-visit-list">{dayVisits.slice(0, 3).map(visit => {
             const movable = ['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && new Date(visit.DataHora).getTime() > Date.now()
             return <button type="button" draggable={movable} onDragStart={event => { setDraggingVisit(visit.VisitaId); event.dataTransfer.setData('text/plain', String(visit.VisitaId)); event.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => setDraggingVisit(null)} onClick={() => onSelectDate(key)} key={visit.VisitaId} className={`calendar-visit-chip ${statusClass[visit.Status] || ''} ${movable ? 'movable' : ''}`} title={movable ? 'Arraste para outro dia para remarcar' : 'Visita sem remarcação'}><span>{new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span><span>{visit.NomePaciente || `Idoso #${visit.VisitaId}`}</span></button>

@@ -5,6 +5,7 @@ import { Activity, AlertTriangle, Bell, BellRing, CalendarDays, Check, ChevronDo
 import PatientWorkspace from './patient-workspace'
 import ReportsWorkspace from './reports-workspace'
 import VisitCalendar from './visit-calendar'
+import DayJourney from './day-journey'
 import PendingWorkspace, { type ClinicalNotification } from './pending-workspace'
 import IntercurrenceWorkspace from './intercurrence-workspace'
 import { type CarePlan, type CarePlanDraft } from './care-plan-workspace'
@@ -805,6 +806,8 @@ export default function AtendimentoClinico() {
           </div>
 
           {nextVisit && <section className="next-visit-card panel"><div className="next-visit-icon"><Clock3 size={20} /></div><div className="next-visit-copy"><span className="eyebrow">PRÓXIMA VISITA DE HOJE</span><strong>{nextVisit.NomePaciente || `Idoso #${nextVisit.CodCli}`}</strong><span>{new Date(nextVisit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · {nextVisit.Bairro || 'Bairro não informado'} · {nextVisit.Status === 'EM_ATENDIMENTO' ? 'Em atendimento' : `em ${Math.max(0, Math.ceil((new Date(nextVisit.DataHora).getTime() - clockNow.getTime()) / 60_000))} min`}</span></div><div className="next-visit-actions">{nextVisit.Status === 'CONFIRMADA' && <button className="primary small" onClick={() => startVisit(nextVisit.VisitaId)}>Iniciar atendimento</button>}{nextVisit.Status === 'PENDENTE' && <button className="secondary small" onClick={() => updateVisit(nextVisit.VisitaId, 'CONFIRMADA')}>Confirmar visita</button>}{nextVisit.Status === 'EM_ATENDIMENTO' && <button className="primary small" onClick={() => selectPatient(nextVisit.CodCli, nextVisit.VisitaId)}>Abrir atendimento</button>}</div></section>}
+
+          {process.env.NEXT_PUBLIC_FIELD_VISITS_ENABLED === 'true' && <DayJourney visits={dayVisits} date={selectedDate} loading={visitsLoading} error={visitsError} />}
 
           <div className="agenda-split">
             <div className="agenda-calendar-col">

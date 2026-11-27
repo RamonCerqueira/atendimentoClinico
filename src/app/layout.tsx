@@ -4,6 +4,7 @@ import './styles.css'
 import './patient-details.css'
 import './reports.css'
 import './premium.css'
+import './day-journey.css'
 
 const inter = Inter({
   subsets: ['latin'],

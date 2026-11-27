@@ -5,12 +5,6 @@ import { Activity, AlertTriangle, Bell, BellRing, CalendarDays, Check, ChevronDo
 import PatientWorkspace from './patient-workspace'
 import ReportsWorkspace from './reports-workspace'
 import VisitCalendar from './visit-calendar'
-import DayJourney from './day-journey'
-import FieldAgenda from './field-agenda'
-import WorkspaceHeader from './workspace-header'
-import WorkspaceSidebar from './workspace-sidebar'
-import { readWorkspaceLocation } from '../lib/workspaceLocation'
-import { useDialogAccessibility } from './use-dialog-accessibility'
 import PendingWorkspace, { type ClinicalNotification } from './pending-workspace'
 import IntercurrenceWorkspace from './intercurrence-workspace'
 import { type CarePlan, type CarePlanDraft } from './care-plan-workspace'
@@ -46,8 +40,15 @@ function scaleDateLabel(value?: string | null) {
 function initials(name: string) { return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() }
 function years(date?: string) { if (!date) return null; const born = new Date(`${date.slice(0, 10)}T12:00:00`); if (Number.isNaN(+born)) return null; let age = new Date().getFullYear() - born.getFullYear(); if (new Date().getMonth() < born.getMonth() || (new Date().getMonth() === born.getMonth() && new Date().getDate() < born.getDate())) age--; return age }
 function addressQuery(address?: string, neighborhood?: string, city?: string) { return [address, neighborhood, city].filter(Boolean).join(', ') }
-function mapsUrl(address: string) { return `https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination=${encodeURIComponent(address)}` }
+function mapsUrl(address: string) { return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` }
 function wazeUrl(address: string) { return `https://waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes` }
+function dayRouteUrl(visits: Visit[]) {
+  const destinations = visits.filter(visit => visit.Status !== 'CANCELADA').map(visit => addressQuery(visit.Endereco, visit.Bairro, visit.Cidade)).filter(Boolean)
+  if (!destinations.length) return ''
+  const params = new URLSearchParams({ api: '1', destination: destinations[destinations.length - 1]!, travelmode: 'driving' })
+  if (destinations.length > 1) params.set('waypoints', destinations.slice(0, -1).join('|'))
+  return `https://www.google.com/maps/dir/?${params.toString()}`
+}
 function neighborhoodLabel(value?: string) { return value?.trim().replace(/\s+/g, ' ') || 'Bairro não informado' }
 function neighborhoodKey(value?: string) { return neighborhoodLabel(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR') }
 function bookingPatientLabel(patient: Patient) {
@@ -75,7 +76,6 @@ export default function AtendimentoClinico() {
   const [bookingPatientRecords, setBookingPatientRecords] = useState<Record<string, Patient>>({})
   const [bookingCandidatesLoading, setBookingCandidatesLoading] = useState(false)
   const [patientSearch, setPatientSearch] = useState('')
-  const [patientSearchOpen, setPatientSearchOpen] = useState(false)
   const [activeSuggestion, setActiveSuggestion] = useState(0)
   const [patientId, setPatientId] = useState<number | null>(null)
   const [visits, setVisits] = useState<Visit[]>([])
@@ -114,7 +114,6 @@ export default function AtendimentoClinico() {
   const [bookingVisitId, setBookingVisitId] = useState<number | null>(null)
   const [bookingOpen, setBookingOpen] = useState(false)
   const [neighborhoodFilter, setNeighborhoodFilter] = useState('')
-  const [nurseFilter, setNurseFilter] = useState('')
   const [clockNow, setClockNow] = useState(() => new Date())
   const [completedSummary, setCompletedSummary] = useState('')
   const [summaryCopied, setSummaryCopied] = useState(false)
@@ -128,19 +127,6 @@ export default function AtendimentoClinico() {
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [isOnline, setIsOnline] = useState(true)
-  const [reportsVisited, setReportsVisited] = useState(false)
-  useEffect(() => { if (view === 'relatorios') setReportsVisited(true) }, [view])
-  const [agendaMode, setAgendaMode] = useState<'dia' | 'calendario' | 'rota'>('dia')
-  const [bookingReview, setBookingReview] = useState(false)
-  const [bookingSaving, setBookingSaving] = useState(false)
-  const [routeReady, setRouteReady] = useState(false)
-  const skipLocationWrite = useRef(false)
-  const lastRouteKey = useRef('')
-  const restorePatient = useRef<(id: number, visitId?: number) => void>(() => undefined)
-  const summaryDialogRef = useRef<HTMLElement>(null)
-  useDialogAccessibility(Boolean(completedSummary), summaryDialogRef)
-  const bookingDialogRef = useRef<HTMLElement>(null)
-  useDialogAccessibility(bookingOpen, bookingDialogRef)
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
   const isAdmin = user?.perfil === '3' || ['ADMIN', 'ADM'].includes(String(user?.role || '').toUpperCase())
   const navigation = isAdmin ? [...menu, { key: 'relatorios', label: 'Relatórios', icon: ClipboardList }] : menu
@@ -283,45 +269,7 @@ export default function AtendimentoClinico() {
     const timer = window.setInterval(() => setClockNow(new Date()), 30_000)
     return () => window.clearInterval(timer)
   }, [])
-  useEffect(() => {
-    if (!authenticated) { setRouteReady(false); return }
-    const restore = () => {
-      const route = readWorkspaceLocation(window.location.search, isAdmin)
-      skipLocationWrite.current = true
-      if (route.patientId) restorePatient.current(route.patientId, route.visitId)
-      setView(route.view)
-      const date = route.date || dayKey(new Date())
-      setSelectedDate(date)
-      const parsed = new Date(date + 'T12:00:00')
-      setCalendarMonth(new Date(parsed.getFullYear(), parsed.getMonth(), 1))
-      setNeighborhoodFilter(route.neighborhood)
-      setNurseFilter(route.nurseId ? String(route.nurseId) : '')
-      setPatientSearch(route.search)
-      lastRouteKey.current = route.view + ':' + (route.patientId || '') + ':' + (route.visitId || '')
-      setRouteReady(true)
-    }
-    restore()
-    window.addEventListener('popstate', restore)
-    return () => window.removeEventListener('popstate', restore)
-  }, [authenticated, isAdmin])
-  useEffect(() => {
-    if (!authenticated || !routeReady) return
-    const key = view + ':' + (patientId || '') + ':' + (activeVisitId || '')
-    if (skipLocationWrite.current) { skipLocationWrite.current = false; lastRouteKey.current = key; return }
-    const url = new URL(window.location.href)
-    url.searchParams.set('tela', view)
-    url.searchParams.set('data', selectedDate)
-    if (patientId) url.searchParams.set('paciente', String(patientId)); else url.searchParams.delete('paciente')
-    if (activeVisitId) url.searchParams.set('visita', String(activeVisitId)); else url.searchParams.delete('visita')
-    if (neighborhoodFilter) url.searchParams.set('bairro', neighborhoodFilter); else url.searchParams.delete('bairro')
-    if (patientSearch) url.searchParams.set('busca', patientSearch); else url.searchParams.delete('busca')
-    if (isAdmin && nurseFilter) url.searchParams.set('profissional', nurseFilter); else url.searchParams.delete('profissional')
-    if (url.href !== window.location.href) {
-      if (lastRouteKey.current !== key) window.history.pushState(null, '', url)
-      else window.history.replaceState(null, '', url)
-    }
-    lastRouteKey.current = key
-  }, [authenticated, routeReady, view, patientId, activeVisitId, selectedDate, neighborhoodFilter, patientSearch, nurseFilter, isAdmin])
+  useEffect(() => { if (authenticated) loadPatients().catch(e => setError(e.message)) }, [authenticated, loadPatients])
   useEffect(() => {
     if (!authenticated || view !== 'pacientes') return
     const query = patientSearch.trim()
@@ -425,9 +373,9 @@ export default function AtendimentoClinico() {
       setNeighborhoodFilter('')
     }
   }, [neighborhoodFilter, regionOptions, visitsError, visitsLoading])
-  const visibleVisits = useMemo(() => visits.filter(visit => (!neighborhoodFilter || neighborhoodKey(visit.Bairro) === neighborhoodKey(neighborhoodFilter)) && (!isAdmin || !nurseFilter || String(visit.EnfermeiraCodUsu) === nurseFilter)), [visits, neighborhoodFilter, nurseFilter, isAdmin])
+  const visibleVisits = useMemo(() => neighborhoodFilter ? visits.filter(visit => neighborhoodKey(visit.Bairro) === neighborhoodKey(neighborhoodFilter)) : visits, [visits, neighborhoodFilter])
   const dayVisits = useMemo(() => visitsLoading || visitsError ? [] : visibleVisits.filter(visit => dayKey(new Date(visit.DataHora)) === selectedDate), [visibleVisits, selectedDate, visitsError, visitsLoading])
-  const nextVisit = useMemo(() => visitsLoading || visitsError || selectedDate !== dayKey(clockNow) ? null : dayVisits.filter(visit => ['CONFIRMADA', 'PENDENTE', 'EM_ATENDIMENTO'].includes(visit.Status) && (visit.Status === 'EM_ATENDIMENTO' || new Date(visit.DataHora).getTime() >= clockNow.getTime())).sort((a, b) => Number(b.Status === 'EM_ATENDIMENTO') - Number(a.Status === 'EM_ATENDIMENTO') || +new Date(a.DataHora) - +new Date(b.DataHora))[0] || null, [dayVisits, selectedDate, clockNow, visitsError, visitsLoading])
+  const nextVisit = useMemo(() => visitsLoading || visitsError ? null : visits.filter(visit => dayKey(new Date(visit.DataHora)) === dayKey(clockNow) && ['CONFIRMADA', 'PENDENTE', 'EM_ATENDIMENTO'].includes(visit.Status) && (visit.Status === 'EM_ATENDIMENTO' || new Date(visit.DataHora).getTime() >= clockNow.getTime())).sort((a, b) => +new Date(a.DataHora) - +new Date(b.DataHora))[0] || null, [visits, clockNow, visitsError, visitsLoading])
   const bookingGroups = useMemo(() => {
     const groups = new Map<string, { neighborhood: string; patients: Patient[] }>()
     bookingCandidates.forEach(item => {
@@ -473,7 +421,6 @@ export default function AtendimentoClinico() {
   }), [bookingSelection, bookingDate, bookingTime])
 
   function selectCalendarDate(value: string) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value + 'T12:00:00'))) return
     setSelectedDate(value)
     const date = new Date(`${value}T12:00:00`)
     if (!Number.isNaN(date.getTime())) setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1))
@@ -513,7 +460,6 @@ export default function AtendimentoClinico() {
   }
 
   function selectPatient(id: number, visitId?: number) {
-    setPatientSearchOpen(false)
     const cached = patientSearchResults.find(item => item.id === id) || patients.find(item => item.id === id)
     setSelectedPatientRecord(cached || null)
     currentPatientIdRef.current = id
@@ -521,7 +467,7 @@ export default function AtendimentoClinico() {
       ++evolutionsRequestId.current; ++medicalProfileRequestId.current; ++carePlanRequestId.current
       setForm(formDrafts[`${id}:${visitId || 'paciente'}`] || blankForm); setEvolutions([]); setEvolutionsPatientId(null); setMedicalProfile(null); setMedicalProfilePatientId(null); setCarePlan(null); setCarePlanPatientId(null); setCarePlanVersions([]); setCarePlanDraft(blankCarePlan)
     }
-    setPatientId(id); setActiveVisitId(visitId ?? null); setActiveSuggestion(0); setView('pacientes'); setNotice(''); setError('')
+    setPatientId(id); setActiveVisitId(visitId ?? null); setPatientSearch(''); setActiveSuggestion(0); setView('pacientes'); setNotice(''); setError(''); window.history.replaceState(null, '', `?paciente=${id}`)
     if (!cached) {
       api(`/api/pacientes?data=${dayKey(new Date())}&limit=1&busca=${id}`)
         .then(result => {
@@ -533,8 +479,6 @@ export default function AtendimentoClinico() {
         .catch(() => undefined)
     }
   }
-
-  restorePatient.current = selectPatient
 
   async function createVisit(event: React.FormEvent) {
     event.preventDefault(); setError(''); setNotice('')
@@ -586,7 +530,7 @@ export default function AtendimentoClinico() {
     setBookingNurse(String(visit.EnfermeiraCodUsu || ''))
     setBookingDate(initialDate)
     setBookingTime(date.getTime() <= Date.now() ? defaultSlot.time : date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }))
-    setBookingReview(false); setBookingOpen(true)
+    setBookingOpen(true)
   }
 
   function toggleBookingPatient(id: string, neighborhood: string) {
@@ -671,7 +615,7 @@ export default function AtendimentoClinico() {
     setSelectedDate(slot.date)
     setBookingDate(slot.date)
     setBookingTime(slot.time)
-    setBookingReview(false); setBookingOpen(true)
+    setBookingOpen(true)
   }
 
   function currentLocalTime() {
@@ -799,7 +743,6 @@ export default function AtendimentoClinico() {
 
   function handlePatientSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown' && filteredPatients.length) {
-      setPatientSearchOpen(true)
       event.preventDefault()
       setActiveSuggestion(index => Math.min(index + 1, filteredPatients.length - 1))
     } else if (event.key === 'ArrowUp' && filteredPatients.length) {
@@ -809,7 +752,7 @@ export default function AtendimentoClinico() {
       event.preventDefault()
       selectPatient(filteredPatients[activeSuggestion]?.id ?? filteredPatients[0]!.id)
     } else if (event.key === 'Escape') {
-      setPatientSearchOpen(false)
+      setPatientSearch('')
       setActiveSuggestion(0)
     }
   }
@@ -827,29 +770,63 @@ export default function AtendimentoClinico() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (completedSummary) setCompletedSummary('')
-      else if (bookingOpen && !bookingSaving) { setBookingOpen(false); setBookingVisitId(null) }
+      else if (bookingOpen) { setBookingOpen(false); setBookingVisitId(null) }
       else if (notificationsOpen) setNotificationsOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [completedSummary, bookingOpen, notificationsOpen, bookingSaving])
+  }, [completedSummary, bookingOpen, notificationsOpen])
 
   if (authenticated === null) return <main className="loading"><span className="spinner" />Conectando ao Cuida Amor…</main>
   if (!authenticated) return <main className="login-shell"><section className="login-art"><div className="brand-lockup login-art-brand"><div className="login-art-logo-card"><img src="/logo01.svg" alt="Cuida Amor" className="login-art-logo-img" /></div><div><strong>Cuida Amor</strong><span>cuidado que conecta</span></div></div><div className="art-copy"><span className="eyebrow light">ATENDIMENTO CLÍNICO</span><h1>Um cuidado melhor começa com uma boa informação.</h1><p>Agenda, contexto do paciente e evolução clínica em um só lugar.</p></div><div className="art-foot">Cuidado com presença. Informação com propósito.</div><div className="art-orb orb-one" /><div className="art-orb orb-two" /></section><section className="login-panel"><form onSubmit={signIn} className="login-card"><div className="login-card-logo-wrap"><img src="/logo01.svg" alt="Cuida Amor" className="login-card-logo-img" /></div><span className="eyebrow">ÁREA DA ENFERMAGEM</span><h2>Bem-vinda de volta</h2><p className="muted">Entre com seu acesso do sistema Cuida Amor.</p>{loginError && <div className="alert error">{loginError}</div>}<label className="field-label" htmlFor="email">E-mail ou usuário</label><input id="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="seu.usuario@cuidaamor.com.br" required /><label className="field-label" htmlFor="password">Senha</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Digite sua senha" required /><button className="primary wide" disabled={loginBusy}>{loginBusy ? 'Entrando…' : 'Entrar no atendimento'}<ChevronRight size={18} /></button><div className="secure-note"><ShieldCheck size={15} /> Acesso seguro vinculado ao seu usuário Cuida Amor</div></form><div className="login-help">Precisa de ajuda? Fale com a administração.</div></section></main>
 
-  return <main className="app-shell"><a className="skip-link" href="#workspace-content">Ir para o conteúdo</a>
-    <WorkspaceSidebar navigation={navigation} view={view} onNavigate={next => { setView(next); setNotice(''); setError('') }} userName={user?.nome || 'Equipe clínica'} isAdmin={isAdmin} visitsCount={dayVisits.filter(v => v.Status !== 'CANCELADA').length} pendingCount={notifications.length} onSignOut={signOut} />
-    <section className="workspace"><WorkspaceHeader view={view} onSearch={() => { setView('pacientes'); window.setTimeout(() => document.getElementById('patient-search')?.focus(), 0) }}><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></WorkspaceHeader>
-      <div className="content-area" id="workspace-content" tabIndex={-1}>
+  return <main className="app-shell">
+    <aside className="sidebar"><a className="brand-lockup sidebar-brand" href="#agenda" onClick={event => { event.preventDefault(); setView('agenda') }}><div className="sidebar-logo-badge"><img src="/logo01.svg" alt="Cuida Amor" className="sidebar-logo-img" /></div><div><strong>Cuida Amor</strong><span>ATENDIMENTO CLÍNICO</span></div></a><div className="side-section-label">ESPAÇO DE TRABALHO</div><nav className="main-nav">{navigation.map(item => { const count = item.key === 'agenda' ? dayVisits.filter(v => v.Status !== 'CANCELADA').length : item.key === 'pendencias' ? notifications.length : 0; return <button key={item.key} className={`nav-item ${view === item.key ? 'active' : ''}`} onClick={() => { setView(item.key as 'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios'); setNotice(''); setError('') }} title={item.label}><span className="nav-icon-box"><item.icon size={19} strokeWidth={1.9} />{count > 0 && <span className="nav-badge-mobile">{count > 99 ? '99+' : count}</span>}</span><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count nav-count-desktop">{count}</span>}</button> })}</nav><div className="sidebar-note"><div className="note-icon"><Activity size={17} /></div><div><strong>Registre cada cuidado</strong><span>O histórico do paciente fica reunido em sua ficha.</span></div></div><div className="side-user"><div className="avatar user-avatar">{initials(user?.nome || 'EN')}</div><div className="side-user-copy"><strong>{user?.nome || 'Equipe clínica'}</strong><span>{isAdmin ? 'Acesso administrativo' : 'Equipe de enfermagem'}</span></div><button className="icon-button signout" title="Sair" onClick={signOut}><LogOut size={17} /></button></div></aside>
+    <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida Amor" className="topbar-logo-img hidden sm:inline-block" /><span className="hidden sm:inline">Cuida Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
+      <div className="content-area">
         {!isOnline && <div className="connection-banner" role="status"><WifiOff size={18} /><div><strong>Sem conexão com a internet</strong><span>Agenda e registros clínicos precisam de conexão. O formulário não será salvo offline.</span></div></div>}
         {(notice || error) && <div className={`toast ${error ? 'toast-error' : ''}`} role={error ? 'alert' : 'status'}>{error ? <X size={16} /> : <Check size={16} />}{error || notice}<button onClick={() => { setNotice(''); setError('') }} aria-label="Fechar"><X size={15} /></button></div>}
-        <div hidden={view !== 'agenda'}><FieldAgenda date={selectedDate} month={calendarMonth} visits={dayVisits} monthVisits={visibleVisits} loading={visitsLoading} error={visitsError} isAdmin={isAdmin} mode={agendaMode} onMode={setAgendaMode} onDate={selectCalendarDate} onMonth={changeCalendarMonth} onMove={moveVisit} onAdd={openNewBooking} onOpen={selectPatient} onStart={startVisit} onReschedule={openReschedule} onUpdate={updateVisit} onRetry={() => loadVisits().catch(e => setError(e instanceof Error ? e.message : 'Não foi possível atualizar a agenda.'))} neighborhood={neighborhoodFilter} neighborhoods={regionOptions} onNeighborhood={setNeighborhoodFilter} nurse={nurseFilter} nurses={nurses} onNurse={setNurseFilter} pendingCount={notifications.length} onPending={() => setView('pendencias')} /></div>
+        {view === 'agenda' && <div className="agenda-editorial">
+          <div className="page-heading agenda-hero-heading">
+            <div>
+              <span className="eyebrow">ROTINA DE CUIDADO · {prettyDate(new Date(`${selectedDate}T12:00:00`))}</span>
+              <h1>Agenda clínica</h1>
+              <p>{visitsLoading ? 'Atualizando agenda…' : visitsError ? 'Agenda indisponível' : `${dayVisits.length} ${dayVisits.length === 1 ? 'visita programada' : 'visitas programadas'} para este dia.`}</p>
+            </div>
+            <div className="agenda-hero-actions">
+              <div className="date-picker-wrap">
+                <button className="icon-button date-arrow" onClick={() => { const d = new Date(`${selectedDate}T12:00:00`); d.setDate(d.getDate() - 1); selectCalendarDate(dayKey(d)) }} aria-label="Dia anterior"><ChevronLeft size={16} /></button>
+                <input type="date" value={selectedDate} onChange={e => selectCalendarDate(e.target.value)} aria-label="Selecionar dia" />
+                <button className="icon-button date-arrow" onClick={() => { const d = new Date(`${selectedDate}T12:00:00`); d.setDate(d.getDate() + 1); selectCalendarDate(dayKey(d)) }} aria-label="Próximo dia"><ChevronRight size={16} /></button>
+              </div>
+              {dayRouteUrl(dayVisits) ? <a className="secondary" href={dayRouteUrl(dayVisits)} target="_blank" rel="noreferrer"><Route size={16} />Rota do dia</a> : <button className="secondary route-disabled" type="button" disabled title="Adicione endereços às visitas para montar uma rota"><Route size={16} />Rota do dia</button>}
+              <button className="primary" onClick={() => openNewBooking()}><Plus size={17} />Agendar visita</button>
+            </div>
+          </div>
 
-        {(view === 'pacientes' || patientId !== null) && <div hidden={view !== 'pacientes'} className={`patient-layout ${patient ? 'has-patient' : ''}`}><section className="patient-directory">
+          {nextVisit && <section className="next-visit-card panel"><div className="next-visit-icon"><Clock3 size={20} /></div><div className="next-visit-copy"><span className="eyebrow">PRÓXIMA VISITA DE HOJE</span><strong>{nextVisit.NomePaciente || `Idoso #${nextVisit.CodCli}`}</strong><span>{new Date(nextVisit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · {nextVisit.Bairro || 'Bairro não informado'} · {nextVisit.Status === 'EM_ATENDIMENTO' ? 'Em atendimento' : `em ${Math.max(0, Math.ceil((new Date(nextVisit.DataHora).getTime() - clockNow.getTime()) / 60_000))} min`}</span></div><div className="next-visit-actions">{nextVisit.Status === 'CONFIRMADA' && <button className="primary small" onClick={() => startVisit(nextVisit.VisitaId)}>Iniciar atendimento</button>}{nextVisit.Status === 'PENDENTE' && <button className="secondary small" onClick={() => updateVisit(nextVisit.VisitaId, 'CONFIRMADA')}>Confirmar visita</button>}{nextVisit.Status === 'EM_ATENDIMENTO' && <button className="primary small" onClick={() => selectPatient(nextVisit.CodCli, nextVisit.VisitaId)}>Abrir atendimento</button>}</div></section>}
+
+          <div className="agenda-split">
+            <div className="agenda-calendar-col">
+              <VisitCalendar month={calendarMonth} selectedDate={selectedDate} visits={visitsLoading || visitsError ? [] : visibleVisits} filterValue={neighborhoodFilter} filterOptions={regionOptions} onFilterChange={setNeighborhoodFilter} loading={visitsLoading} loadError={visitsError} onRetry={() => loadVisits().catch(e => setError(e instanceof Error ? e.message : 'Não foi possível atualizar a agenda.'))} onSelectDate={selectCalendarDate} onChangeMonth={changeCalendarMonth} onMoveVisit={moveVisit} onAddVisit={openNewBooking} />
+            </div>
+            <div className="agenda-primary-col">
+              <div className="agenda-kpi-bar">
+                <div className="agenda-kpi-item"><span className="kpi-dot kpi-neutral" /><div><small>No dia</small><strong>{dayVisits.length}</strong></div></div>
+                <div className="agenda-kpi-item"><span className="kpi-dot kpi-teal" /><div><small>Confirmadas</small><strong>{dayVisits.filter(v => v.Status === 'CONFIRMADA').length}</strong></div></div>
+                <div className="agenda-kpi-item"><span className="kpi-dot kpi-amber" /><div><small>Aguardando</small><strong>{dayVisits.filter(v => v.Status === 'PENDENTE').length}</strong></div></div>
+                <div className="agenda-kpi-item"><span className="kpi-dot kpi-brand" /><div><small>Realizadas</small><strong>{dayVisits.filter(v => v.Status === 'REALIZADA').length}</strong></div></div>
+              </div>
+              <section className="panel agenda-panel"><div className="panel-heading"><div><h2>Visitas do dia</h2><p>{prettyDate(new Date(`${selectedDate}T12:00:00`), { day: 'numeric', month: 'long', year: 'numeric' })}</p></div><button className="secondary small" onClick={() => openNewBooking()}><Plus size={16} /> Nova visita</button></div>{visitsLoading ? <div className="empty-state"><span className="spinner" />Carregando visitas…</div> : visitsError ? <div className="empty-state" role="alert"><div className="empty-icon"><WifiOff size={22} /></div><strong>Agenda indisponível</strong><span>{visitsError}</span><button className="text-action" onClick={() => loadVisits().catch(e => setError(e instanceof Error ? e.message : 'Não foi possível atualizar a agenda.'))}>Tentar novamente <ChevronRight size={15} /></button></div> : dayVisits.length === 0 ? <div className="empty-state"><div className="empty-icon"><CalendarDays size={24} /></div><strong>Dia livre para cuidar</strong><span>Nenhuma visita agendada para esta data.</span><button className="text-action" onClick={() => openNewBooking()}>Agendar uma visita <ChevronRight size={15} /></button></div> : <div className="visit-list">{dayVisits.map(visit => { const address = addressQuery(visit.Endereco, visit.Bairro, visit.Cidade); return <article className="visit-row" key={visit.VisitaId}><div className="visit-time"><strong>{new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</strong><span>{visit.Status === 'REALIZADA' ? 'Atendida' : 'Visita'}</span></div><div className="timeline-rail"><span className={`rail-dot ${visit.Status.toLowerCase()}`} /></div><div className="visit-main"><button className="patient-link" onClick={() => selectPatient(visit.CodCli)}>{visit.NomePaciente || `Paciente ${visit.CodCli}`}<ChevronRight size={16} /></button><span className="visit-sub"><small className="neighborhood-badge">{neighborhoodLabel(visit.Bairro)}</small> · #{visit.CodCli}{isAdmin && visit.Enfermeira ? ` · ${visit.Enfermeira}` : ''}</span><span className={`status-pill ${visit.Status.toLowerCase()}`}>{statusLabels[visit.Status] || visit.Status}</span>{address && <span className="directions-links"><a href={mapsUrl(address)} target="_blank" rel="noreferrer"><MapPin size={14} />Google Maps</a><a href={wazeUrl(address)} target="_blank" rel="noreferrer"><MapPin size={14} />Waze</a></span>}</div><div className="visit-actions">{visit.Status === 'PENDENTE' && <button className="secondary small" onClick={() => updateVisit(visit.VisitaId, 'CONFIRMADA')}>Confirmar</button>}{visit.Status === 'CONFIRMADA' && <button className="primary small" onClick={() => startVisit(visit.VisitaId)}>Iniciar atendimento</button>}{visit.Status === 'EM_ATENDIMENTO' && <button className="primary small" onClick={() => selectPatient(visit.CodCli, visit.VisitaId)}>Registrar evolução</button>}{['PENDENTE','CONFIRMADA'].includes(visit.Status) && <button className="secondary small reschedule-button" onClick={() => openReschedule(visit)} title="Remarcar visita"><Pencil size={13} />Remarcar</button>}{visit.Status === 'PENDENTE' && <button className="icon-button" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => { if (window.confirm('Deseja cancelar esta visita?')) void updateVisit(visit.VisitaId, 'CANCELADA') }}><X size={17} /></button>}{visit.Status === 'REALIZADA' && <button className="secondary small" onClick={() => selectPatient(visit.CodCli)}>Ver prontuário</button>}</div></article> })}</div>}</section>
+            </div>
+          </div>
+        </div>}
+
+        {view === 'pacientes' && <div className="patient-layout"><section className="patient-directory">
   <div className="page-heading compact"><div><span className="eyebrow">CUIDADO CONTÍNUO</span><h1>Atendimento clínico</h1><p>Busque o idoso para consultar a ficha e registrar o atendimento.</p></div></div>
   <div className="patient-search-wrap">
-    <label className="search-box" htmlFor="patient-search"><Search size={17} aria-hidden="true" /><input id="patient-search" aria-label="Buscar idoso por nome, bairro ou código" role="combobox" aria-autocomplete="list" aria-expanded={Boolean(patientSearch.trim() && patientSearchOpen)} aria-controls="patient-search-results" aria-activedescendant={filteredPatients.length ? `patient-option-${filteredPatients[activeSuggestion]?.id}` : undefined} onKeyDown={handlePatientSearchKeyDown} value={patientSearch} onFocus={() => setPatientSearchOpen(true)} onChange={e => { setPatientSearch(e.target.value); setPatientSearchOpen(true); setActiveSuggestion(0) }} placeholder="Buscar por nome, bairro ou código" /><span>{patientSearch.trim() ? `${filteredPatients.length}${filteredPatients.length === 8 ? '+' : ''}` : <Search size={14} aria-hidden="true" />}</span></label>
-    {patientSearch.trim() && patientSearchOpen ? <div className="directory-list autocomplete-results" id="patient-search-results" role="listbox" aria-label="Resultados da busca de idosos">
+    <label className="search-box" htmlFor="patient-search"><Search size={17} aria-hidden="true" /><input id="patient-search" aria-label="Buscar idoso por nome, bairro ou código" role="combobox" aria-autocomplete="list" aria-expanded={Boolean(patientSearch.trim())} aria-controls="patient-search-results" aria-activedescendant={filteredPatients.length ? `patient-option-${filteredPatients[activeSuggestion]?.id}` : undefined} onKeyDown={handlePatientSearchKeyDown} value={patientSearch} onChange={e => { setPatientSearch(e.target.value); setActiveSuggestion(0) }} placeholder="Buscar por nome, bairro ou código" /><span>{patientSearch.trim() ? `${filteredPatients.length}${filteredPatients.length === 8 ? '+' : ''}` : <Search size={14} aria-hidden="true" />}</span></label>
+    {patientSearch.trim() ? <div className="directory-list autocomplete-results" id="patient-search-results" role="listbox" aria-label="Resultados da busca de idosos">
       {filteredPatients.map((item, index) => <button id={`patient-option-${item.id}`} role="option" aria-selected={activeSuggestion === index} className={`directory-item ${activeSuggestion === index ? 'suggestion-active' : ''}`} key={item.id} onMouseEnter={() => setActiveSuggestion(index)} onClick={() => selectPatient(item.id)}><div className="avatar patient-avatar">{initials(item.nome || item.razao || 'P')}</div><div className="directory-copy"><strong>{item.nome || item.razao}</strong><span><small className="neighborhood-badge">{neighborhoodLabel(item.bairro)}</small>{years(item.data_nascimento) ? ` · ${years(item.data_nascimento)} anos` : ''} · #{item.id}</span></div><ChevronRight size={16} /></button>)}
       {filteredPatients.length === 0 && <div className="directory-empty">{patientSearch.trim().length < 2 && !/^#?\d{1,10}$/.test(patientSearch.trim()) ? 'Digite ao menos 2 caracteres para pesquisar.' : loaded ? 'Nenhum idoso com escala ativa corresponde à busca.' : 'Carregando idosos…'}</div>}
       {filteredPatients.length === 8 && <div className="autocomplete-hint">Refine a busca para localizar outro idoso.</div>}
@@ -858,19 +835,13 @@ export default function AtendimentoClinico() {
 </section>
         <section className="patient-detail"><PatientWorkspace patient={patient} scale={patientScale} profile={medicalProfilePatientId === patient?.id ? medicalProfile : null} evolutions={evolutionsPatientId === patient?.id ? evolutions : []} form={form} setForm={updatePatientForm} saving={saving} draftState={draftState} onSave={event => saveEvolution(event, activeVisitId || undefined)} onToggle={toggleList} plan={carePlanPatientId === patient?.id ? carePlan : null} planVersions={carePlanPatientId === patient?.id ? carePlanVersions : []} planDraft={carePlanPatientId === patient?.id ? carePlanDraft : blankCarePlan} setPlanDraft={setCarePlanDraft} savingPlan={savingCarePlan} onSavePlan={saveCarePlan} /></section>
       </div>}
-      <div hidden={view !== 'pendencias'}><PendingWorkspace items={notifications} isAdmin={isAdmin} onOpen={openNotification} /></div>
+      {view === 'pendencias' && <PendingWorkspace items={notifications} isAdmin={isAdmin} onOpen={openNotification} />}
       {view === 'intercorrencias' && <IntercurrenceWorkspace patients={patients} initialPatientId={patient?.id} visitId={activeVisitId} isAdmin={isAdmin} />}
-      {(view === 'relatorios' || reportsVisited) && isAdmin && <div hidden={view !== 'relatorios'}><ReportsWorkspace active={view === 'relatorios'} /></div>}
+      {view === 'relatorios' && isAdmin && <ReportsWorkspace />}
       </div>
     </section>
-    {completedSummary && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setCompletedSummary('') }}><section ref={summaryDialogRef} className="summary-modal" role="dialog" aria-modal="true" aria-labelledby="summary-title"><div className="modal-header"><div><span className="eyebrow">VISITA CONCLUÍDA</span><h2 id="summary-title">Resumo para compartilhar</h2><p>Confira as informações registradas antes de copiar ou abrir o WhatsApp.</p></div><button className="icon-button" onClick={() => setCompletedSummary('')} aria-label="Fechar resumo"><X size={19} /></button></div><pre className="summary-preview">{completedSummary}</pre><div className="modal-footer"><button type="button" className="secondary" onClick={() => setCompletedSummary('')}>Fechar</button><button type="button" className="secondary" onClick={copyCompletedSummary}>{summaryCopied ? <Check size={16} /> : <ClipboardList size={16} />}{summaryCopied ? 'Copiado' : 'Copiar resumo'}</button><a className="primary" href={`https://wa.me/?text=${encodeURIComponent(completedSummary)}`} target="_blank" rel="noreferrer">Abrir WhatsApp<ChevronRight size={16} /></a></div></section></div>}
-    {bookingOpen && <div className="modal-backdrop booking-backdrop" role="presentation" onMouseDown={event => { if (!bookingSaving && event.target === event.currentTarget) { setBookingOpen(false); setBookingVisitId(null) } }}><section ref={bookingDialogRef} className="booking-modal booking-modal-grouped" role="dialog" aria-modal="true" aria-labelledby="booking-title"><div className="modal-header"><div><span className="eyebrow">ORGANIZAÇÃO DO CUIDADO</span><h2 id="booking-title">{bookingVisitId ? 'Remarcar visita' : 'Agendar visitas'}</h2><p>{bookingVisitId ? 'Escolha uma nova data e horário.' : 'Busque direto pelo idoso ou selecione um bairro para listar todos os idosos elegíveis.'}</p></div><button className="icon-button" disabled={bookingSaving} onClick={() => { setBookingOpen(false); setBookingVisitId(null) }} aria-label="Fechar"><X size={19} /></button></div><form onChange={() => setBookingReview(false)} onSubmit={async event => {
-      event.preventDefault()
-      if (bookingSaving) return
-      if (!bookingReview) { setBookingReview(true); return }
-      setBookingSaving(true)
-      try { await createVisit(event) } finally { setBookingSaving(false); setBookingReview(false) }
-    }}>
+    {completedSummary && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setCompletedSummary('') }}><section className="summary-modal" role="dialog" aria-modal="true" aria-labelledby="summary-title"><div className="modal-header"><div><span className="eyebrow">VISITA CONCLUÍDA</span><h2 id="summary-title">Resumo para compartilhar</h2><p>Confira as informações registradas antes de copiar ou abrir o WhatsApp.</p></div><button className="icon-button" onClick={() => setCompletedSummary('')} aria-label="Fechar resumo"><X size={19} /></button></div><pre className="summary-preview">{completedSummary}</pre><div className="modal-footer"><button type="button" className="secondary" onClick={() => setCompletedSummary('')}>Fechar</button><button type="button" className="secondary" onClick={copyCompletedSummary}>{summaryCopied ? <Check size={16} /> : <ClipboardList size={16} />}{summaryCopied ? 'Copiado' : 'Copiar resumo'}</button><a className="primary" href={`https://wa.me/?text=${encodeURIComponent(completedSummary)}`} target="_blank" rel="noreferrer">Abrir WhatsApp<ChevronRight size={16} /></a></div></section></div>}
+    {bookingOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) { setBookingOpen(false); setBookingVisitId(null) } }}><section className="booking-modal booking-modal-grouped" role="dialog" aria-modal="true" aria-labelledby="booking-title"><div className="modal-header"><div><span className="eyebrow">ORGANIZAÇÃO DO CUIDADO</span><h2 id="booking-title">{bookingVisitId ? 'Remarcar visita' : 'Agendar visitas'}</h2><p>{bookingVisitId ? 'Escolha uma nova data e horário.' : 'Busque direto pelo idoso ou selecione um bairro para listar todos os idosos elegíveis.'}</p></div><button className="icon-button" onClick={() => { setBookingOpen(false); setBookingVisitId(null) }} aria-label="Fechar"><X size={19} /></button></div><form onSubmit={createVisit}>
       {!bookingVisitId && <div className="booking-selection-workspace">
         <>
           <div className="booking-neighborhood-picker">
@@ -901,8 +872,7 @@ export default function AtendimentoClinico() {
       <div className="booking-fields"><label className="input-field"><span>Data da visita</span><input type="date" value={bookingDate} onChange={event => changeBookingDate(event.target.value)} min={dayKey(new Date())} required /></label><label className="input-field"><span>{bookingVisitId || bookingSelection.length <= 1 ? 'Horário' : 'Primeiro horário'}</span><input type="time" value={bookingTime} onChange={event => setBookingTime(event.target.value)} min={bookingDate === dayKey(new Date()) ? currentLocalTime() : undefined} required /></label></div>
       {!bookingVisitId && bookingSelection.length > 1 && <div className="booking-sequence"><strong>{bookingSelection.length} visitas · {bookingNeighborhood}</strong>{bookingSelection.map((id, index) => { const item = getBookingPatient(id); const slot = batchTimeSlots[index]; return <div key={id}><span>{index + 1}. {item ? bookingPatientLabel(item) : `Idoso #${id}`}</span><time>{slot && slot.date === bookingDate ? slot.time : 'Fora do dia'}</time></div> })}<small>Intervalo sugerido de 90 minutos entre cada visita.</small></div>}
       {!bookingVisitId && bookingSelection.length === 0 && <p className="booking-help">Busque um bairro e, em seguida, pesquise e selecione um ou mais idosos com escala ativa.</p>}
-      <section className="booking-review" hidden={!bookingReview} aria-live="polite"><h3>Confira antes de confirmar</h3><p><strong>{bookingVisitId ? 'Remarcação de visita' : bookingSelection.length + ' visita(s)'}</strong></p><p>{new Date(bookingDate + 'T12:00:00').toLocaleDateString('pt-BR')} · {bookingTime}</p><p>{bookingVisitId ? 'O horário anterior será substituído.' : 'Confira os pacientes selecionados e a sequência de horários acima.'}</p></section>
-      <div className="modal-footer"><button type="button" className="secondary" disabled={bookingSaving} onClick={() => { if (bookingReview) setBookingReview(false); else { setBookingOpen(false); setBookingVisitId(null) } }}>{bookingReview ? 'Revisar dados' : 'Voltar'}</button><button className="primary" disabled={bookingSaving || (bookingVisitId ? !bookingPatient : !bookingSelection.length || (isAdmin && !bookingNurse) || batchTimeSlots.some(slot => slot.date !== bookingDate))}><CalendarDays size={16} />{bookingSaving ? 'Salvando…' : !bookingReview ? 'Revisar agendamento' : bookingVisitId ? 'Confirmar novo horário' : bookingSelection.length > 1 ? `Confirmar ${bookingSelection.length} visitas` : 'Confirmar visita'}</button></div>
+      <div className="modal-footer"><button type="button" className="secondary" onClick={() => { setBookingOpen(false); setBookingVisitId(null) }}>Voltar</button><button className="primary" disabled={bookingVisitId ? !bookingPatient : !bookingSelection.length || (isAdmin && !bookingNurse) || batchTimeSlots.some(slot => slot.date !== bookingDate)}><CalendarDays size={16} />{bookingVisitId ? 'Salvar novo horário' : bookingSelection.length > 1 ? `Agendar ${bookingSelection.length} visitas` : 'Adicionar à agenda'}</button></div>
     </form></section></div>}
   </main>
 }

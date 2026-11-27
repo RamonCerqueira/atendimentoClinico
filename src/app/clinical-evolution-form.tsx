@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Brain, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Droplet, HeartPulse, History, Info, ShieldAlert, ShieldCheck, Star, Stethoscope, Thermometer, UserRound, Wind, X } from 'lucide-react'
 import CarePlanWorkspace, { type CarePlan, type CarePlanDraft } from './care-plan-workspace'
-import { useDialogAccessibility } from './use-dialog-accessibility'
 
 type ClinicalForm = {
   pa: string; spo2: string; fc: string; temperatura: string; fr: string; hgt: string
@@ -72,21 +71,10 @@ export default function ClinicalEvolutionForm({ form, setForm, saving, draftStat
 }) {
   const [step, setStep] = useState(0)
   const [latestOpen, setLatestOpen] = useState(false)
-  const [reviewing, setReviewing] = useState(false)
-  const historyDialogRef = useRef<HTMLElement>(null)
-  useDialogAccessibility(latestOpen, historyDialogRef)
   const wasSaving = useRef(false)
-  useEffect(() => { setReviewing(false) }, [form, step])
-  useEffect(() => {
-    if (!latestOpen) return
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setLatestOpen(false) }
-    document.addEventListener('keydown', close)
-    return () => document.removeEventListener('keydown', close)
-  }, [latestOpen])
 
   useEffect(() => {
     setStep(0)
-    setReviewing(false)
   }, [patientId])
 
   useEffect(() => {
@@ -101,7 +89,6 @@ export default function ClinicalEvolutionForm({ form, setForm, saving, draftStat
   }, [saving, form])
 
   function update<K extends keyof ClinicalForm>(key: K, value: ClinicalForm[K]) {
-    setReviewing(false)
     setForm({ ...form, [key]: value })
   }
 
@@ -153,7 +140,7 @@ export default function ClinicalEvolutionForm({ form, setForm, saving, draftStat
         <CarePlanWorkspace plan={plan} versions={planVersions} draft={planDraft} setDraft={setPlanDraft} saving={savingPlan} onSave={onSavePlan} />
         <div className="form-footer evolution-footer"><span className="evolution-save-context">O plano é salvo como uma versão separada.</span><div className="evolution-actions"><button type="button" className="secondary" onClick={() => setStep(2)}><ChevronLeft size={17} />Voltar</button><button type="button" className="primary" onClick={() => setStep(4)}>Próximo<ChevronRight size={17} /></button></div></div>
       </div>}
-      {step !== 3 && <form onSubmit={event => { event.preventDefault(); if (!reviewing) { setReviewing(true); return }; onSave(event) }}>
+      {step !== 3 && <form onSubmit={onSave}>
         <div className="evolution-step-content" id="evolution-panel-content" role="tabpanel" aria-labelledby={`evolution-tab-${step}`} key={step}>
         {step === 0 && <div className="form-section">
           <div className="vitals-section-heading"><div className="form-section-title"><span className="section-accent" aria-hidden="true" /><div><strong>Sinais vitais</strong><span>{steps[0]!.description}</span></div></div><div className="vitals-tip"><Info size={16} />Registre os sinais vitais mais recentes do paciente.</div></div>
@@ -179,12 +166,11 @@ export default function ClinicalEvolutionForm({ form, setForm, saving, draftStat
           <label className="input-field full-field"><span>Comentário do contratante</span><textarea rows={2} value={form.satisfacao} onChange={event => update('satisfacao', event.target.value)} placeholder="Observações, elogios ou reclamações…" /></label>
         </div>}
       </div>
-      {reviewing && step === 4 && <section className="evolution-review" aria-live="polite"><h3>Confira o registro de {patientName}</h3><dl>{[['Pressão arterial', form.pa], ['SpO₂', form.spo2 && `${form.spo2}%`], ['Frequência cardíaca', form.fc && `${form.fc} bpm`], ['Temperatura', form.temperatura && `${form.temperatura} °C`], ['Frequência respiratória', form.fr], ['HGT', form.hgt], ['Consciência', form.consciencia], ['Condição geral', form.condicaoGeral], ['Pele', form.pele.join(', ')], ['LPP', form.lpp], ['Curativos', form.curativos.join(', ')], ['Lesões', form.lesoes]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Não informado'}</dd></div>)}</dl>{form.observacoes && <p><strong>Observações:</strong> {form.observacoes}</p>}<p>O plano de cuidado possui salvamento próprio. Volte às etapas para corrigir qualquer informação antes de confirmar.</p></section>}
       <div className="form-footer evolution-footer"><span className="evolution-save-context">O registro será associado a {patientName}.</span><div className="evolution-actions">
         {step > 0 && <button type="button" className="secondary" onClick={() => setStep(current => current - 1)}><ChevronLeft size={17} />Voltar</button>}
-        {step < steps.length - 1 ? <button type="button" className="primary" onClick={() => setStep(current => Math.min(current + 1, steps.length - 1))}>Próximo<ChevronRight size={17} /></button> : <button type="submit" className="primary" disabled={saving || draftState === 'loading' || draftState === 'saving'}>{saving ? 'Salvando…' : reviewing ? 'Confirmar e salvar evolução' : 'Revisar evolução'}<HeartPulse size={17} /></button>}
+        {step < steps.length - 1 ? <button type="button" className="primary" onClick={() => setStep(current => Math.min(current + 1, steps.length - 1))}>Próximo<ChevronRight size={17} /></button> : <button type="submit" className="primary" disabled={saving || draftState === 'loading' || draftState === 'saving'}>{saving ? 'Salvando…' : 'Salvar evolução'}<HeartPulse size={17} /></button>}
       </div></div>
       </form>}
-      {latestOpen && latestEvolution && <div className="modal-backdrop history-peek-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setLatestOpen(false) }}><section ref={historyDialogRef} className="history-peek-drawer" role="dialog" aria-modal="true" aria-labelledby="latest-evolution-title"><div className="modal-header"><div><span className="eyebrow">CONSULTA RÁPIDA · #{latestEvolution.EvolucaoId}</span><h2 id="latest-evolution-title">Última evolução</h2><p><Clock3 size={14} /> {new Date(latestEvolution.DataHora).toLocaleString('pt-BR')} · {latestEvolution.Enfermeira || 'Equipe clínica'}</p></div><button className="icon-button" onClick={() => setLatestOpen(false)} aria-label="Fechar consulta rápida"><X size={18} /></button></div><div className="history-peek-content"><h3>Sinais vitais</h3><div className="history-peek-vitals">{[['PA', latestEvolution.PressaoArterial], ['SpO₂', latestEvolution.Spo2 && `${latestEvolution.Spo2}%`], ['FC', latestEvolution.FrequenciaCardiaca], ['Temperatura', latestEvolution.Temperatura], ['FR', latestEvolution.FrequenciaRespiratoria], ['HGT', latestEvolution.Hgt]].filter(([, value]) => Boolean(value)).map(([label, value]) => <div key={String(label)}><small>{label}</small><strong>{value}</strong></div>)}</div><h3>Avaliação e conduta</h3><div className="history-peek-facts">{latestEvolution.Consciencia && <p><strong>Consciência</strong><span>{latestEvolution.Consciencia}</span></p>}{latestEvolution.CondicaoGeral && <p><strong>Condição geral</strong><span>{latestEvolution.CondicaoGeral}</span></p>}{parseList(latestEvolution.Pele).length > 0 && <p><strong>Aspecto da pele</strong><span>{parseList(latestEvolution.Pele).join(', ')}</span></p>}{latestEvolution.PossuiLpp === 'Sim' && <p><strong>LPP</strong><span>{[latestEvolution.LocalizacaoLpp, latestEvolution.GrauLpp].filter(Boolean).join(' · ') || 'Registrada'}</span></p>}{parseList(latestEvolution.Curativos).length > 0 && <p><strong>Cuidados realizados</strong><span>{parseList(latestEvolution.Curativos).join(', ')}</span></p>}{latestEvolution.Lesoes && <p><strong>Lesões</strong><span>{latestEvolution.Lesoes}</span></p>}{latestEvolution.Observacoes && <p><strong>Observações</strong><span>{latestEvolution.Observacoes}</span></p>}</div>{!latestEvolution.PressaoArterial && !latestEvolution.Spo2 && !latestEvolution.FrequenciaCardiaca && !latestEvolution.Temperatura && !latestEvolution.FrequenciaRespiratoria && !latestEvolution.Hgt && !latestEvolution.Consciencia && !latestEvolution.CondicaoGeral && !latestEvolution.Pele && !latestEvolution.Observacoes && <p className="history-peek-empty">Este registro não contém medidas ou observações para consulta rápida.</p>}</div><div className="modal-footer"><span>O preenchimento atual foi preservado.</span><button className="primary" onClick={() => setLatestOpen(false)}>Voltar ao registro</button></div></section></div>}
+      {latestOpen && latestEvolution && <div className="modal-backdrop history-peek-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setLatestOpen(false) }}><section className="history-peek-drawer" role="dialog" aria-modal="true" aria-labelledby="latest-evolution-title"><div className="modal-header"><div><span className="eyebrow">CONSULTA RÁPIDA · #{latestEvolution.EvolucaoId}</span><h2 id="latest-evolution-title">Última evolução</h2><p><Clock3 size={14} /> {new Date(latestEvolution.DataHora).toLocaleString('pt-BR')} · {latestEvolution.Enfermeira || 'Equipe clínica'}</p></div><button className="icon-button" onClick={() => setLatestOpen(false)} aria-label="Fechar consulta rápida"><X size={18} /></button></div><div className="history-peek-content"><h3>Sinais vitais</h3><div className="history-peek-vitals">{[['PA', latestEvolution.PressaoArterial], ['SpO₂', latestEvolution.Spo2 && `${latestEvolution.Spo2}%`], ['FC', latestEvolution.FrequenciaCardiaca], ['Temperatura', latestEvolution.Temperatura], ['FR', latestEvolution.FrequenciaRespiratoria], ['HGT', latestEvolution.Hgt]].filter(([, value]) => Boolean(value)).map(([label, value]) => <div key={String(label)}><small>{label}</small><strong>{value}</strong></div>)}</div><h3>Avaliação e conduta</h3><div className="history-peek-facts">{latestEvolution.Consciencia && <p><strong>Consciência</strong><span>{latestEvolution.Consciencia}</span></p>}{latestEvolution.CondicaoGeral && <p><strong>Condição geral</strong><span>{latestEvolution.CondicaoGeral}</span></p>}{parseList(latestEvolution.Pele).length > 0 && <p><strong>Aspecto da pele</strong><span>{parseList(latestEvolution.Pele).join(', ')}</span></p>}{latestEvolution.PossuiLpp === 'Sim' && <p><strong>LPP</strong><span>{[latestEvolution.LocalizacaoLpp, latestEvolution.GrauLpp].filter(Boolean).join(' · ') || 'Registrada'}</span></p>}{parseList(latestEvolution.Curativos).length > 0 && <p><strong>Cuidados realizados</strong><span>{parseList(latestEvolution.Curativos).join(', ')}</span></p>}{latestEvolution.Lesoes && <p><strong>Lesões</strong><span>{latestEvolution.Lesoes}</span></p>}{latestEvolution.Observacoes && <p><strong>Observações</strong><span>{latestEvolution.Observacoes}</span></p>}</div>{!latestEvolution.PressaoArterial && !latestEvolution.Spo2 && !latestEvolution.FrequenciaCardiaca && !latestEvolution.Temperatura && !latestEvolution.FrequenciaRespiratoria && !latestEvolution.Hgt && !latestEvolution.Consciencia && !latestEvolution.CondicaoGeral && !latestEvolution.Pele && !latestEvolution.Observacoes && <p className="history-peek-empty">Este registro não contém medidas ou observações para consulta rápida.</p>}</div><div className="modal-footer"><span>O preenchimento atual foi preservado.</span><button className="primary" onClick={() => setLatestOpen(false)}>Voltar ao registro</button></div></section></div>}
   </section>
 }

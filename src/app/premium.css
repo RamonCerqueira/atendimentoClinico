@@ -1123,3 +1123,169 @@ button:disabled { opacity: .55; cursor: not-allowed; }
     border-bottom: 1px solid var(--line);
   }
 }
+
+/* === Refinamento Autoral Senior — Sidebar, Topbar e Todas as Telas === */
+
+/* 1. Sidebar estilo Linear/Notion: superfície sutilmente contrastada, sem ruído */
+.sidebar {
+  background: #f2eef0 !important;
+  border-right: 1px solid rgba(24, 36, 46, .08) !important;
+  box-shadow: none !important;
+  padding: 16px 12px !important;
+}
+:root[data-theme="dark"] .sidebar {
+  background: #0d131a !important;
+  border-right-color: rgba(255, 255, 255, .07) !important;
+}
+.sidebar-brand {
+  padding: 6px 8px 14px !important;
+  margin-bottom: 6px !important;
+  border-bottom: 1px solid rgba(24, 36, 46, .06);
+}
+:root[data-theme="dark"] .sidebar-brand {
+  border-bottom-color: rgba(255, 255, 255, .06);
+}
+.sidebar-logo-badge {
+  background: var(--white) !important;
+  border: 1px solid rgba(24, 36, 46, .08) !important;
+  box-shadow: 0 1px 2px rgba(24, 36, 46, .05) !important;
+  border-radius: 10px !important;
+}
+.side-section-label {
+  padding: 10px 10px 6px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: .1em !important;
+  opacity: .72;
+}
+.nav-item {
+  min-height: 38px !important;
+  padding: 7px 10px !important;
+  border-radius: 8px !important;
+  font-size: 13.5px !important;
+  font-weight: 550 !important;
+  gap: 10px !important;
+}
+.nav-item:hover {
+  background: rgba(24, 36, 46, .045) !important;
+}
+:root[data-theme="dark"] .nav-item:hover {
+  background: rgba(255, 255, 255, .05) !important;
+}
+.nav-item.active {
+  background: var(--white) !important;
+  color: var(--ink) !important;
+  font-weight: 650 !important;
+  box-shadow: 0 1px 2px rgba(24, 36, 46, .06), inset 3px 0 0 var(--brand) !important;
+}
+.nav-item.active svg {
+  color: var(--brand) !important;
+}
+.side-user {
+  margin-top: auto !important;
+  padding: 12px 8px 4px !important;
+  border-top: 1px solid rgba(24, 36, 46, .07) !important;
+}
+
+/* 2. Topbar enxuta e funcional (sem chip decorativo) */
+.topbar {
+  min-height: 54px !important;
+  padding-block: 8px !important;
+  box-shadow: none !important;
+}
+.today-chip {
+  display: none !important;
+}
+
+/* 3. Alinhamento fino da Agenda e Calendário */
+.agenda-hero-heading h1,
+.page-heading h1 {
+  font-size: clamp(22px, 1.9vw, 27px) !important;
+  font-weight: 700 !important;
+  letter-spacing: -.03em !important;
+}
+.agenda-calendar-col .calendar-heading {
+  padding-bottom: 12px !important;
+  margin-bottom: 10px !important;
+}
+.agenda-calendar-col .calendar-weekdays span {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: .08em !important;
+  color: var(--subtle) !important;
+}
+
+/* 4. Pacientes, Ficha e Evolução Clínica (menos caixas, mais precisão clínica) */
+.patient-layout {
+  gap: 20px !important;
+  align-items: start;
+}
+.panel {
+  border-radius: 12px !important;
+  box-shadow: 0 1px 2px rgba(24, 36, 46, .035), 0 4px 16px rgba(24, 36, 46, .035) !important;
+}
+.vital-field {
+  background: var(--paper) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  padding: 12px 14px !important;
+  box-shadow: none !important;
+  transition: border-color .15s ease, background .15s ease !important;
+}
+.vital-field:focus-within {
+  background: var(--white) !important;
+  border-color: var(--brand) !important;
+}
+.vital-icon {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 8px !important;
+  background: var(--white) !important;
+  border: 1px solid var(--line) !important;
+}
+.vital-icon svg {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+/* 5. Relatórios, Pendências e Intercorrências com ritmo unificado */
+.report-stats {
+  gap: 0 !important;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.report-stat {
+  border: 0 !important;
+  border-right: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+.report-stat:last-child {
+  border-right: 0 !important;
+}
+.report-table th {
+  background: var(--paper) !important;
+  border-bottom: 1px solid var(--line) !important;
+  font-weight: 700 !important;
+  letter-spacing: .06em !important;
+}
+.report-table td {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent) !important;
+}
+@media (max-width: 760px) {
+  .report-stats {
+    gap: 8px !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .report-stat {
+    border: 1px solid var(--line) !important;
+    border-radius: 12px !important;
+    background: var(--white) !important;
+  }
+}

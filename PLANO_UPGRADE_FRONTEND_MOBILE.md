@@ -29,13 +29,19 @@ Entrega incremental por área. Cada incremento precisa ser reversível e validad
 | 6 — Demais áreas | Pendências acionáveis, intercorrências, relatórios, login; rotas reais com compatibilidade para links existentes | Mesmas permissões e resultados; filtros preservados; voltar/avançar e links diretos testados |
 | 7 — Liberação | Homologação, piloto, acompanhamento de erros e ampliação gradual | Aprovação sobre versão concreta, rollback ensaiado e evidências da matriz |
 
-## Incremento inicial implementado
+## Implementação atual do frontend
 
-Status: código implementado, aguardando validação completa e homologação. Não publicado.
+Status: remodelação implementada localmente, em validação automatizada e visual. Não publicado. A experiência móvel nativa depende da localização e homologação do shell Capacitor.
 
-Validação inicial: testes de renderização do componente aprovados (ordem, imutabilidade, estados, endereços, navegação e limite do mapa); `git diff --check` aprovado. A primeira checagem global TypeScript ocorreu com dependências ainda incompletas e falhou por módulos ausentes; precisa ser repetida após a instalação. Build, validação visual, chave real e dispositivos físicos ainda pendentes.
+Validação: testes de renderização do percurso e de interpretação de URLs aprovados. TypeScript aprovado após instalação das dependências. A suíte Playwright cobre os fluxos com APIs simuladas e tamanhos de desktop, smartphone e tablet. Os resultados finais e limitações estão registrados em `ENTREGA_FRONTEND_MOBILE.md`.
 
-- `src/app/day-journey.tsx` e CSS próprio; integração apenas na agenda com flag.
+- Sistema visual unificado em `workspace.css`, substituindo o antigo `premium.css`. Fontes empacotadas localmente.
+- Agenda com modos Meu dia, Calendário e Percurso; filtros de bairro e de profissional para administração.
+- Sidebar extraída; navegação por URL com suporte aos links antigos de paciente, histórico do navegador, data e filtros.
+- Prontuário com ficha, atendimento e histórico; formulário mantido montado ao consultar outras áreas.
+- Revisão antes de confirmar agendamento e evolução; diálogo de cancelamento com foco contido e retorno ao acionador.
+- Pendências com busca e tipos; relatórios, intercorrências e login incorporados ao sistema visual.
+- `src/app/day-journey.tsx` e CSS próprio; mapa na aba Percurso.
 - Usa as visitas do dia já filtradas e autorizadas pela aplicação. Exclui realizadas/canceladas do novo percurso; ordena uma cópia por horário sem alterar a agenda.
 - Lista todas as paradas; destinos sem endereço/cidade são sinalizados e excluídos do mapa. Não garante que um endereço seja geograficamente correto.
 - Google Maps Embed API carregada somente ao clicar. Um destino usa marcador; dois ou mais desenham percurso entre as casas. Não inclui localização atual na visualização inicial; navegação individual delega a origem ao Google Maps.
@@ -47,13 +53,12 @@ Validação inicial: testes de renderização do componente aprovados (ordem, im
 Variáveis públicas são incorporadas durante o build; exigem novo build/deploy:
 
 ```dotenv
-NEXT_PUBLIC_FIELD_VISITS_ENABLED=false
 NEXT_PUBLIC_GOOGLE_MAPS_EMBED_API_KEY=
 ```
 
-Em homologação, definir a flag como `true`. Sem chave, lista e navegação individual funcionam e o mapa mostra orientação alternativa. Habilitar Maps Embed API e usar chave pública restrita à API e às origens autorizadas. Não inserir chave de servidor aqui. Conferir a origem/referrer do WebView Capacitor; iframe web não está homologado para o shell ainda. Nenhum nome, diagnóstico ou dado clínico é enviado ao mapa pelo componente; os endereços são enviados ao Google ao carregar o mapa ou abrir a navegação.
+O percurso é acessível na aba Percurso, sem flag. Sem chave, lista e navegação individual funcionam e o mapa mostra orientação alternativa. Habilitar Maps Embed API e usar chave pública restrita à API e às origens autorizadas. Não inserir chave de servidor aqui. Conferir a origem/referrer do WebView Capacitor; iframe web não está homologado para o shell ainda. Nenhum nome, diagnóstico ou dado clínico é enviado ao mapa pelo componente; os endereços são enviados ao Google ao carregar o mapa ou abrir a navegação.
 
-Para rollback imediato de uma publicação, restaurar o artefato anterior. Para desabilitar por configuração, definir flag `false` e gerar novo build. A flag não é um interruptor de runtime. Testar chave inválida/bloqueada; a lista e seus links permanecem independentes do iframe.
+Para rollback de uma publicação, restaurar o artefato anterior. Para desativar o mapa externo, remover a chave e gerar novo build. Testar chave inválida/bloqueada; a lista e seus links permanecem independentes do iframe. Preservar as variáveis privadas e o compartilhamento de sessão com o sistema principal.
 
 ## Matriz mínima de regressão
 

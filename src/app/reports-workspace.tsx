@@ -41,7 +41,7 @@ const ratingSummaryKeys = {
 } as const
 const statusNames: Record<string, string> = { PENDENTE: 'Pendente', CONFIRMADA: 'Confirmada', EM_ATENDIMENTO: 'Em atendimento', REALIZADA: 'Realizada', CANCELADA: 'Cancelada' }
 
-export default function ReportsWorkspace() {
+export default function ReportsWorkspace({ active = true }: { active?: boolean }) {
   const [data, setData] = useState<ReportData>(blank)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -75,7 +75,7 @@ export default function ReportsWorkspace() {
   }, [filters, section, periodRange])
 
   useEffect(() => {
-    if (section === 'auditoria') return
+    if (!active || section === 'auditoria') return
     let live = true
     const controller = new AbortController()
     const load = async () => {
@@ -98,7 +98,7 @@ export default function ReportsWorkspace() {
     const timer = window.setTimeout(() => { void load() }, 250)
     const interval = window.setInterval(load, 30_000)
     return () => { live = false; window.clearTimeout(timer); window.clearInterval(interval); controller.abort() }
-  }, [query, refreshKey, section])
+  }, [query, refreshKey, section, active])
 
   const resetFilters = () => setFilters({ dataInicio: '', dataFim: '', enfermeira: '', buscaIdoso: '', idadeMin: '', idadeMax: '', regiao: '', status: '' })
   const averages = data.resumo.mediasSatisfacao || {}

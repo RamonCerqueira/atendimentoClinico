@@ -1,4 +1,4 @@
-// File: F:\PROJETOS1\RAMON\atendimento-clinico\src\app\layout.tsx
+// File: E:\PROJETOS\atendimentoClinico\src\app\layout.tsx
 import * as entry from '../../../src/app/layout.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 

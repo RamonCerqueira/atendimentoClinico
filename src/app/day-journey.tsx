@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { MapPin, Navigation, Route } from 'lucide-react'
 
 type JourneyVisit = {
-  VisitaId: number; DataHora: string; Status: string; NomePaciente?: string
+  VisitaId: number; CodCli?: number; DataHora: string; Status: string; NomePaciente?: string
   Endereco?: string; Bairro?: string; Cidade?: string
 }
 

@@ -1,0 +1,11 @@
+const fs = require('node:fs')
+let source = fs.readFileSync('src/app/page.tsx', 'utf8')
+const old = `{dayRouteUrl(dayVisits) ? <a className="secondary" href={dayRouteUrl(dayVisits)} target="_blank" rel="noreferrer"><Route size={16} />Rota do dia</a> : <button className="secondary route-disabled" type="button" disabled title="Adicione endereços às visitas para montar uma rota"><Route size={16} />Rota do dia</button>}`
+if (!source.includes(old)) throw new Error('Route entry missing')
+source = source.replace(old, '<button className="secondary" type="button" onClick={() => setAgendaMode(\'rota\')}><Route size={16} />Rota do dia</button>')
+source = source.replace('<div className="next-visit-actions">', `<div className="next-visit-actions">{nextVisit.Endereco && <a className="secondary small" href={mapsUrl(addressQuery(nextVisit.Endereco, nextVisit.Bairro, nextVisit.Cidade))} target="_blank" rel="noreferrer"><MapPin size={15} />Navegar</a>}`)
+const from = source.indexOf('function dayRouteUrl(')
+const to = source.indexOf('function neighborhoodLabel(', from)
+if (from >= 0 && to > from) source = source.slice(0, from) + source.slice(to)
+source = source.replace("function wazeUrl(address: string) { return `https://waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes` }\n", '')
+fs.writeFileSync('src/app/page.tsx', source)

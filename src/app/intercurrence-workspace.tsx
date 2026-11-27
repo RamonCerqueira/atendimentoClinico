@@ -97,7 +97,7 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar o acompanhamento.') }
   }
 
-  return <section className="mx-auto w-full max-w-[1180px] space-y-6">
+  return <section className="operations-workspace mx-auto w-full max-w-[1180px] space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4"><div><span className="text-xs font-bold uppercase tracking-[.16em] text-[var(--brand)]">SEGURANÇA DO CUIDADO</span><h1 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--ink)]">Intercorrências</h1><p className="mt-2 text-sm text-[var(--muted)]">Registre alterações relevantes, condutas e encaminhamentos junto ao histórico do idoso.</p></div><button type="button" onClick={() => setShowForm(value => !value)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-white shadow-sm transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"><Plus size={17} />Nova intercorrência</button></header>
     {(error || notice) && <div role={error ? 'alert' : 'status'} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${error ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{error || notice}<button type="button" onClick={() => { setError(''); setNotice('') }} aria-label="Fechar mensagem"><X size={15} /></button></div>}
     {showForm && <form onSubmit={submit} className="space-y-5 rounded-2xl border border-[var(--line)] bg-[var(--white)] p-5 shadow-sm md:p-6">

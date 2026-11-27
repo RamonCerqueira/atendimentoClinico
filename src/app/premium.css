@@ -1424,3 +1424,83 @@ button:disabled { opacity: .55; cursor: not-allowed; }
     position: static !important;
   }
 }
+
+/* === Refinamento Crítico — Pacientes & Nova Evolução === */
+.patient-layout {
+  grid-template-columns: 280px minmax(0, 1fr) !important;
+  align-items: start !important;
+  gap: 20px !important;
+}
+.patient-directory {
+  align-self: start !important;
+  margin-top: 0 !important;
+  position: sticky;
+  top: 72px;
+}
+.patient-detail {
+  display: grid;
+  gap: 16px !important;
+  min-width: 0;
+}
+
+/* Header da Ficha do Paciente mais limpo e compacto */
+.patient-profile .profile-summary {
+  padding: 16px 20px !important;
+}
+.patient-profile .profile-name h2 {
+  font-size: 19px !important;
+  letter-spacing: -.02em !important;
+}
+
+/* Nova Evolução: menos ruído, mais foco clínico */
+.evolution-panel .vitals-tip {
+  display: none !important;
+}
+.evolution-context-pills > span:first-child {
+  display: none !important;
+}
+.evolution-step-content {
+  padding-top: 4px !important;
+}
+
+/* Alinhamento perfeito dos cards de Sinais Vitais (todos os inputs na mesma linha) */
+.vitals-grid {
+  align-items: stretch !important;
+  gap: 12px !important;
+}
+.vital-field {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  height: 100% !important;
+}
+.vital-card-heading {
+  align-items: flex-start !important;
+  gap: 10px !important;
+}
+.vital-copy strong {
+  font-size: 13.5px !important;
+  line-height: 1.25 !important;
+}
+.vital-copy small {
+  font-size: 11.5px !important;
+  line-height: 1.35 !important;
+  color: var(--subtle) !important;
+}
+.vital-field .input-with-unit {
+  margin-top: auto !important;
+}
+.vital-field input {
+  background: var(--white) !important;
+  border-color: var(--line) !important;
+  height: 42px !important;
+}
+@media (max-width: 980px) {
+  .patient-layout {
+    grid-template-columns: 1fr !important;
+  }
+  .patient-directory {
+    position: static !important;
+  }
+}

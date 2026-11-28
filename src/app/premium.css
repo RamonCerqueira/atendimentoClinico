@@ -1439,8 +1439,14 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 }
 .patient-detail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) !important;
   gap: 16px !important;
   min-width: 0;
+  max-width: 100%;
+}
+.patient-detail > * {
+  min-width: 0 !important;
+  max-width: 100% !important;
 }
 
 /* Header da Ficha do Paciente mais limpo e compacto */

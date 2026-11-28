@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, HeartPulse, MapPin, Star, Stethoscope, TrendingUp, UserRound } from 'lucide-react'
 import type { CarePlan, CarePlanDraft } from './care-plan-workspace'
 import ClinicalEvolutionForm from './clinical-evolution-form'
@@ -38,6 +38,27 @@ function numericVital(value?: string) {
 
 function VitalTrend({ evolutions }: { evolutions: Evolution[] }) {
   const [metricKey, setMetricKey] = useState<(typeof vitalMetrics)[number]['key']>('PressaoArterial')
+  const metricsSummary = useMemo(() => {
+    const recent = evolutions.slice(0, 12)
+    return vitalMetrics.map(item => {
+      const vals = recent.flatMap(row => {
+        const v = item.read(row[item.key] as string | undefined)
+        return v === null || !Number.isFinite(v) ? [] : [v]
+      })
+      return {
+        ...item,
+        count: vals.length,
+        latest: vals.length ? vals[0] : null,
+      }
+    })
+  }, [evolutions])
+  useEffect(() => {
+    const current = metricsSummary.find(item => item.key === metricKey)
+    if (current && current.count === 0) {
+      const firstWithData = metricsSummary.find(item => item.count > 0)
+      if (firstWithData) setMetricKey(firstWithData.key)
+    }
+  }, [metricsSummary, metricKey])
   const metric = vitalMetrics.find(item => item.key === metricKey) || vitalMetrics[0]
   const points = useMemo(() => evolutions.slice(0, 12).reverse().flatMap(row => {
     const value = metric.read(row[metric.key] as string | undefined)
@@ -45,24 +66,41 @@ function VitalTrend({ evolutions }: { evolutions: Evolution[] }) {
   }), [evolutions, metric])
   const min = points.length ? Math.min(...points.map(point => point.value)) : 0
   const max = points.length ? Math.max(...points.map(point => point.value)) : 1
+  const avg = points.length ? Number((points.reduce((sum, point) => sum + point.value, 0) / points.length).toFixed(1)) : null
+  const latest = points.length ? points[points.length - 1]!.value : null
   const span = max - min || Math.max(1, Math.abs(max) * .12)
   const coords = points.map((point, index) => ({ ...point, x: points.length === 1 ? 360 : 42 + index * (636 / (points.length - 1)), y: 24 + (1 - (point.value - (min - span * .12)) / (span * 1.24)) * 132 }))
   const path = coords.map((point, index) => `${index ? 'L' : 'M'}${point.x},${point.y}`).join(' ')
+  const areaPath = coords.length > 1 ? `${path} L${coords[coords.length - 1]!.x},162 L${coords[0]!.x},162 Z` : ''
   const gridLabels = [max, min + span / 2, min].map(value => Number(value.toFixed(1)))
   return <section className="panel vital-trend-panel" aria-labelledby="vital-trend-title">
     <div className="panel-heading"><div><div className="flex items-center gap-2"><TrendingUp size={18} className="text-[var(--brand)]" /><h2 id="vital-trend-title">Evolução dos sinais</h2></div><p>Leituras registradas nas últimas 12 evoluções disponíveis.</p></div><span className="history-count">{points.length} {points.length === 1 ? 'leitura' : 'leituras'}</span></div>
     <div className="vital-trend-tabs" role="tablist" aria-label="Selecionar sinal vital">
-      {vitalMetrics.map(item => <button key={item.key} type="button" role="tab" aria-selected={metricKey === item.key} className={metricKey === item.key ? 'active' : ''} onClick={() => setMetricKey(item.key)}>{item.label}</button>)}
+      {metricsSummary.map(item => <button key={item.key} type="button" role="tab" aria-selected={metricKey === item.key} className={metricKey === item.key ? 'active' : ''} onClick={() => setMetricKey(item.key)}>
+        <span className="vital-tab-label">{item.label}</span>
+        <span className="vital-tab-value">{item.count > 0 && item.latest !== null ? `${item.latest} ${item.unit}` : '—'}</span>
+      </button>)}
     </div>
     {points.length ? <>
+      <div className="vital-trend-kpis">
+        <div><small>Última leitura</small><strong>{latest} <span>{metric.unit}</span></strong></div>
+        <div><small>Média ({points.length})</small><strong>{avg} <span>{metric.unit}</span></strong></div>
+        <div><small>Mín / Máx</small><strong>{min} – {max} <span>{metric.unit}</span></strong></div>
+      </div>
       <div className="vital-trend-chart"><svg viewBox="0 0 720 198" role="img" aria-label={`${metric.label}: ${points.length} leituras ao longo do tempo`}>
+        <defs><linearGradient id="vitalAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--brand)" stopOpacity="0.18" /><stop offset="100%" stopColor="var(--brand)" stopOpacity="0" /></linearGradient></defs>
         {[30, 96, 162].map(y => <line key={y} x1="42" y1={y} x2="678" y2={y} className="vital-trend-grid" />)}
         {gridLabels.map((label, index) => <text key={index} x="4" y={34 + index * 66} className="vital-trend-label">{label}</text>)}
+        {areaPath && <path d={areaPath} fill="url(#vitalAreaGrad)" />}
         {coords.length > 1 && <path d={path} className="vital-trend-line" />}
         {coords.map((point, index) => <g key={`${point.date}-${index}`}><circle cx={point.x} cy={point.y} r="5" className="vital-trend-dot"><title>{`${new Date(point.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}: ${point.value} ${metric.unit}`}</title></circle>{(index === 0 || index === coords.length - 1 || index % 3 === 0) && <text x={point.x} y="190" textAnchor="middle" className="vital-trend-date">{new Date(point.date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}</text>}</g>)}
       </svg></div>
       <p className="vital-trend-caption">{metric.label} · {metric.unit}. Visualização de registros; interprete junto ao contexto clínico do paciente.</p>
-    </> : <div className="history-empty"><div className="empty-icon"><HeartPulse size={21} /></div><span>Ainda não há leituras suficientes para {metric.label.toLowerCase()}.</span></div>}
+    </> : <div className="vital-trend-empty">
+      <div className="empty-icon"><HeartPulse size={20} /></div>
+      <strong>Sem leituras de {metric.label.toLowerCase()}</strong>
+      <span>Registre {metric.label.toLowerCase()} na evolução acima para acompanhar a curva clínica.</span>
+    </div>}
   </section>
 }
 

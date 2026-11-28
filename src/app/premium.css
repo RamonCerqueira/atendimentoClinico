@@ -1828,3 +1828,128 @@ input, select, textarea {
     justify-content: center !important;
   }
 }
+
+/* === VitalTrend Executivo (Web & Mobile) === */
+.vital-trend-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  padding: 14px 20px 6px !important;
+  overflow: visible !important;
+}
+.vital-trend-tabs button {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 4px !important;
+  min-height: 54px !important;
+  padding: 9px 11px !important;
+  border-radius: 11px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--paper) !important;
+  text-align: left !important;
+  min-width: 0 !important;
+}
+.vital-trend-tabs button.active {
+  background: var(--brand-pale) !important;
+  border-color: var(--brand) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 24%, transparent) !important;
+}
+.vital-tab-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.vital-trend-tabs button.active .vital-tab-label {
+  color: var(--brand-dark);
+}
+.vital-tab-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.vital-trend-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 20px 4px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.vital-trend-kpis small {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--subtle);
+}
+.vital-trend-kpis strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.vital-trend-kpis strong span {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.vital-trend-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  margin: 12px 20px 20px;
+  padding: 26px 18px;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  background: color-mix(in srgb, var(--paper) 60%, var(--white));
+}
+.vital-trend-empty strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.vital-trend-empty span {
+  font-size: 12.5px;
+  color: var(--muted);
+  max-width: 380px;
+  line-height: 1.45;
+}
+@media (max-width: 1020px) {
+  .vital-trend-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 760px) {
+  .vital-trend-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    padding: 12px 14px 4px !important;
+    gap: 8px !important;
+  }
+  .vital-trend-kpis {
+    margin: 8px 14px 2px;
+    padding: 10px;
+    gap: 8px;
+  }
+  .vital-trend-kpis strong {
+    font-size: 13px;
+  }
+  .vital-trend-empty {
+    margin: 10px 14px 16px;
+    padding: 22px 14px;
+  }
+}

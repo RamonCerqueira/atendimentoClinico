@@ -1,4 +1,15 @@
-node_modules
+node_modules/
+.next/
+out/
+build/
+.env
+.env.local
+.env.*.local
+*.tsbuildinfo
+*.log
+npm-debug.log*
 .artifacts/
 test-results/
 playwright-report/
+.DS_Store
+Thumbs.db

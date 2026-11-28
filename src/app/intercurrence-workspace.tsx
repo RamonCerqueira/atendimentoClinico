@@ -160,9 +160,6 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
               <h2>Registrar intercorrência</h2>
               <p>O registro ficará identificado com seu usuário e horário de inclusão.</p>
             </div>
-            <button type="button" className="icon-button" onClick={() => setShowForm(false)} aria-label="Fechar formulário">
-              <X size={17} />
-            </button>
           </div>
           <div className="incident-form-body">
             <div className="incident-form-grid">

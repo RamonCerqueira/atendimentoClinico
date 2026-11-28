@@ -2491,3 +2491,80 @@ input, select, textarea {
     border-top: 1px solid var(--line);
   }
 }
+
+/* === Polimento Final de Alinhamentos (Desktop 1440px & Mobile 390px) === */
+
+/* 1. Agenda KPI 2x2 na coluna direita para evitar corte em CONFIRMADAS/REALIZADAS */
+.agenda-primary-col .agenda-kpi-bar {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+.agenda-primary-col .agenda-kpi-item:nth-child(2) {
+  border-right: 0 !important;
+}
+.agenda-primary-col .agenda-kpi-item:nth-child(-n+2) {
+  border-bottom: 1px solid var(--line) !important;
+}
+
+/* 2. Alinhamento vertical dos KPIs em Pendências & Intercorrências */
+.pending-kpi-card {
+  align-items: flex-start !important;
+}
+.pending-kpi-card .kpi-dot {
+  margin-top: 4px;
+}
+.pending-kpi-card > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  height: 100%;
+}
+.pending-kpi-card small {
+  min-height: 28px;
+  line-height: 1.25;
+}
+
+/* 3. Mobile 390px: Bottom Tab Bar sem reticências, Ficha do Paciente legível, Subnav Relatórios com scroll suave */
+@media (max-width: 760px) {
+  .nav-item .nav-label {
+    font-size: 9.5px !important;
+    letter-spacing: -0.015em !important;
+    padding-inline: 1px !important;
+  }
+  .patient-profile .profile-heading {
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+  }
+  .patient-profile .profile-name {
+    min-width: 0 !important;
+    flex: 1 1 180px !important;
+  }
+  .patient-profile .active-tag {
+    white-space: nowrap !important;
+    width: auto !important;
+    flex-shrink: 0 !important;
+  }
+  .report-subnav {
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    gap: 4px !important;
+    flex-wrap: nowrap !important;
+  }
+  .report-subnav::-webkit-scrollbar {
+    display: none;
+  }
+  .report-subnav button {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    padding: 10px 12px !important;
+    font-size: 12px !important;
+  }
+  .report-subnav button svg {
+    display: inline-block !important;
+    flex-shrink: 0 !important;
+  }
+  .audit-actions .secondary {
+    white-space: nowrap !important;
+    flex: 0 1 auto !important;
+  }
+}

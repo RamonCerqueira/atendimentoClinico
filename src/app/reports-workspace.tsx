@@ -146,7 +146,7 @@ export default function ReportsWorkspace() {
   return <div className="report-workspace">
     <div className="page-heading">
       <div><span className="eyebrow">GESTÃO DO CUIDADO</span><h1>Relatórios clínicos</h1><p>Filtre, acompanhe indicadores e exporte relatórios de atendimentos e satisfação.</p></div>
-      <div className="flex flex-wrap gap-2">
+      <div className="report-header-actions">
         {section === 'atendimentos' && <>
           <button className="secondary" onClick={exportVisitsCsv} disabled={!data.visitas.length}><Download size={15} />Exportar CSV</button>
           <button className="secondary" onClick={() => window.print()} disabled={!data.visitas.length}><Printer size={15} />Imprimir / PDF</button>

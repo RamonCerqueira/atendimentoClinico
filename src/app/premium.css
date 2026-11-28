@@ -2568,3 +2568,83 @@ input, select, textarea {
     flex: 0 1 auto !important;
   }
 }
+
+/* === Relatórios Mobile: Ações em linha, Subnav 2x2 sem corte e Filtros compactos === */
+.report-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .report-workspace .page-heading {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+  }
+  .report-header-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  .report-header-actions > button {
+    width: 100% !important;
+    justify-content: center !important;
+    padding: 8px 10px !important;
+    font-size: 12.5px !important;
+    white-space: nowrap !important;
+  }
+  .report-header-actions > button:last-child:nth-child(odd) {
+    grid-column: 1 / -1 !important;
+  }
+  .report-subnav {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    padding: 6px !important;
+    overflow: visible !important;
+    border-radius: 12px !important;
+    background: var(--white) !important;
+    border: 1px solid var(--line) !important;
+  }
+  .report-subnav button {
+    width: 100% !important;
+    justify-content: center !important;
+    border-radius: 9px !important;
+    border: 1px solid transparent !important;
+    padding: 9px 8px !important;
+    margin-bottom: 0 !important;
+    font-size: 12.5px !important;
+  }
+  .report-subnav button.active {
+    background: var(--brand-pale) !important;
+    border-color: var(--brand) !important;
+    color: var(--brand-dark) !important;
+  }
+  .report-filters-compact {
+    padding: 14px !important;
+  }
+  .report-filters-compact .report-filter-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .report-filters-compact .report-filter-grid .input-field {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .report-filters-compact .report-filter-grid .input-field:nth-child(n+3) {
+    grid-column: 1 / -1 !important;
+  }
+  .report-filters-compact .report-filter-extra .input-field:nth-child(n+3) {
+    grid-column: auto !important;
+  }
+  .report-filters-compact input,
+  .report-filters-compact select,
+  .report-filters-compact .report-search {
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+}

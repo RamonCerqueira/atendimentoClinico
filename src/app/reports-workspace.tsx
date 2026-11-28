@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, CalendarDays, Clock3, HeartHandshake, RefreshCw, Search, ShieldCheck, Star, UsersRound } from 'lucide-react'
+import { Activity, CalendarDays, Clock3, Download, HeartHandshake, Printer, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Star, UsersRound } from 'lucide-react'
 import AuditWorkspace from './audit-workspace'
 
 type ReportVisit = {
@@ -47,7 +47,8 @@ export default function ReportsWorkspace() {
   const [error, setError] = useState('')
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
-  const [section, setSection] = useState<'atendimentos' | 'satisfacao' | 'auditoria'>('atendimentos')
+  const [section, setSection] = useState<'atendimentos' | 'aderencia' | 'satisfacao' | 'auditoria'>('atendimentos')
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
   const [period, setPeriod] = useState<'mensal' | 'trimestral' | 'anual'>('mensal')
   const [year, setYear] = useState(new Date().getFullYear())
   const [month, setMonth] = useState(new Date().getMonth() + 1)
@@ -101,9 +102,32 @@ export default function ReportsWorkspace() {
   }, [query, refreshKey, section])
 
   const resetFilters = () => setFilters({ dataInicio: '', dataFim: '', enfermeira: '', buscaIdoso: '', idadeMin: '', idadeMax: '', regiao: '', status: '' })
+  const extraFiltersCount = [filters.status, filters.regiao, filters.idadeMin, filters.idadeMax].filter(Boolean).length
   const averages = data.resumo.mediasSatisfacao || {}
   const feedbacks = data.visitas.filter(visit => [...ratings, ...legacyRatings].some(([field]) => Number(visit[field]) > 0) || String(visit.Satisfacao || '').trim())
   const periodLabel = period === 'anual' ? String(year) : period === 'trimestral' ? `${quarter}º trimestre de ${year}` : `${new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(new Date(year, month - 1, 1))} de ${year}`
+  const exportVisitsCsv = () => {
+    const headers = ['Data', 'Horário', 'Idoso', 'Código', 'Idade', 'Região', 'Escala', 'Enfermeira', 'Status', 'Comentário']
+    const lines = data.visitas.map(visit => [
+      new Date(visit.DataHora).toLocaleDateString('pt-BR'),
+      new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      visit.NomePaciente || `Idoso #${visit.CodCli}`,
+      visit.CodCli,
+      visit.Idade ?? '',
+      visit.Regiao || '',
+      visit.EscalaId || '',
+      visit.Enfermeira || '',
+      statusNames[visit.Status] || visit.Status,
+      visit.Satisfacao || '',
+    ])
+    const csv = [headers, ...lines].map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `relatorio-atendimentos-${filters.dataInicio || 'geral'}.csv`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
   const exportSatisfaction = () => {
     const headers = ['Data', 'Horário', 'Idoso', 'Idade', 'Região', 'Escala', 'Enfermeira', 'Status da visita', ...ratings.map(([, label]) => label), ...legacyRatings.map(([, label]) => `Anterior · ${label}`), 'Comentário do contratante']
     const lines = feedbacks.map(visit => [
@@ -120,39 +144,57 @@ export default function ReportsWorkspace() {
   }
 
   return <div className="report-workspace">
-    <div className="page-heading"><div><span className="eyebrow">GESTÃO DO CUIDADO</span><h1>Relatórios clínicos</h1><p>Visitas de todas as enfermeiras autorizadas e satisfação registrada pelos contratantes.</p></div><button className="secondary" onClick={() => setRefreshKey(value => value + 1)} disabled={loading}><RefreshCw size={16} className={loading ? 'spin-icon' : ''} />Atualizar</button></div>
+    <div className="page-heading">
+      <div><span className="eyebrow">GESTÃO DO CUIDADO</span><h1>Relatórios clínicos</h1><p>Filtre, acompanhe indicadores e exporte relatórios de atendimentos e satisfação.</p></div>
+      <div className="flex flex-wrap gap-2">
+        {section === 'atendimentos' && <>
+          <button className="secondary" onClick={exportVisitsCsv} disabled={!data.visitas.length}><Download size={15} />Exportar CSV</button>
+          <button className="secondary" onClick={() => window.print()} disabled={!data.visitas.length}><Printer size={15} />Imprimir / PDF</button>
+        </>}
+        <button className="secondary" onClick={() => setRefreshKey(value => value + 1)} disabled={loading}><RefreshCw size={15} className={loading ? 'spin-icon' : ''} />Atualizar</button>
+      </div>
+    </div>
 
     {error && <div className="report-error" role="alert">{error}</div>}
 
     <nav className="report-subnav" aria-label="Tipo de relatório">
-      <button className={section === 'atendimentos' ? 'active' : ''} onClick={() => setSection('atendimentos')}><CalendarDays size={16} /><span className="subnav-full">Atendimento geral</span><span className="subnav-short">Atendimentos</span></button>
-      <button className={section === 'satisfacao' ? 'active' : ''} onClick={() => setSection('satisfacao')}><Star size={16} /><span className="subnav-full">Satisfação do contratante</span><span className="subnav-short">Satisfação</span></button>
+      <button className={section === 'atendimentos' ? 'active' : ''} onClick={() => setSection('atendimentos')}><CalendarDays size={16} /><span className="subnav-full">Atendimentos</span><span className="subnav-short">Atendimentos</span></button>
+      <button className={section === 'aderencia' ? 'active' : ''} onClick={() => setSection('aderencia')}><Activity size={16} /><span className="subnav-full">Aderência</span><span className="subnav-short">Aderência</span></button>
+      <button className={section === 'satisfacao' ? 'active' : ''} onClick={() => setSection('satisfacao')}><Star size={16} /><span className="subnav-full">Satisfação</span><span className="subnav-short">Satisfação</span></button>
       <button className={section === 'auditoria' ? 'active' : ''} onClick={() => setSection('auditoria')}><ShieldCheck size={16} /><span className="subnav-full">Auditoria</span><span className="subnav-short">Auditoria</span></button>
     </nav>
 
-    {section === 'atendimentos' && <><div className="report-stats">
-      <article className="report-stat"><span className="report-stat-icon lavender"><CalendarDays size={18} /></span><div><small>ATENDIMENTOS</small><strong>{data.resumo.total}</strong></div></article>
-      <article className="report-stat"><span className="report-stat-icon mint"><HeartHandshake size={18} /></span><div><small>REALIZADOS</small><strong>{data.resumo.realizadas}</strong></div></article>
-      <article className="report-stat"><span className="report-stat-icon peach"><Clock3 size={18} /></span><div><small>EM ABERTO</small><strong>{data.resumo.pendentes}</strong></div></article>
-      <article className="report-stat"><span className="report-stat-icon rose"><Star size={18} /></span><div><small>COM SATISFAÇÃO</small><strong>{data.resumo.comSatisfacao}</strong></div></article>
-    </div>
+    {(section === 'atendimentos' || section === 'aderencia') && <>
+      <section className="panel report-filters report-filters-compact">
+        <div className="report-filter-grid">
+          <label className="input-field"><span>Data inicial</span><input type="date" value={filters.dataInicio} onChange={e => setFilters({ ...filters, dataInicio: e.target.value })} /></label>
+          <label className="input-field"><span>Data final</span><input type="date" value={filters.dataFim} onChange={e => setFilters({ ...filters, dataFim: e.target.value })} /></label>
+          <label className="input-field"><span>Enfermeira</span><div className="select-wrap"><select value={filters.enfermeira} onChange={e => setFilters({ ...filters, enfermeira: e.target.value })}><option value="">Todas as enfermeiras</option>{data.enfermeiras.map(item => <option value={item.id} key={item.id}>{item.nome}</option>)}</select></div></label>
+          <label className="input-field"><span>Idoso</span><div className="report-search"><Search size={15} /><input value={filters.buscaIdoso} onChange={e => setFilters({ ...filters, buscaIdoso: e.target.value })} placeholder="Nome ou código" /></div></label>
+        </div>
+        <div className="report-filter-toolbar">
+          <button type="button" className="text-action" onClick={() => setMoreFiltersOpen(value => !value)}><SlidersHorizontal size={14} />{moreFiltersOpen ? 'Ocultar filtros avançados' : `Mais filtros${extraFiltersCount ? ` (${extraFiltersCount})` : ''}`}</button>
+          {(filters.dataInicio || filters.dataFim || filters.enfermeira || filters.buscaIdoso || extraFiltersCount > 0) && <button type="button" className="text-action" onClick={resetFilters}>Limpar tudo</button>}
+        </div>
+        {moreFiltersOpen && <div className="report-filter-grid report-filter-extra">
+          <label className="input-field"><span>Status</span><div className="select-wrap"><select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">Todos os status</option><option value="PENDENTE">Pendente</option><option value="CONFIRMADA">Confirmada</option><option value="EM_ATENDIMENTO">Em atendimento</option><option value="REALIZADA">Realizada</option><option value="CANCELADA">Cancelada</option></select></div></label>
+          <label className="input-field"><span>Região</span><div className="select-wrap"><select value={filters.regiao} onChange={e => setFilters({ ...filters, regiao: e.target.value })}><option value="">Todas as regiões</option><option value="SALVADOR">Salvador</option><option value="LAURO DE FREITAS">Lauro de Freitas</option></select></div></label>
+          <label className="input-field"><span>Idade mínima</span><input type="number" min="0" max="125" value={filters.idadeMin} onChange={e => setFilters({ ...filters, idadeMin: e.target.value })} placeholder="Qualquer" /></label>
+          <label className="input-field"><span>Idade máxima</span><input type="number" min="0" max="125" value={filters.idadeMax} onChange={e => setFilters({ ...filters, idadeMax: e.target.value })} placeholder="Qualquer" /></label>
+        </div>}
+      </section>
 
-    <section className="panel report-table-panel adherence-panel"><div className="report-section-heading"><div><h2>Aderência das visitas por enfermeira e escala</h2><p>Realizadas sobre visitas agendadas no recorte de datas aplicado. Canceladas ficam fora do cálculo.</p></div><span className="report-count"><Activity size={14} />{data.aderencia?.length || 0} grupos mensais</span></div><div className="report-table-scroll"><table className="report-table"><thead><tr><th>Mês</th><th>Enfermeira</th><th>Escala</th><th>Previstas</th><th>Realizadas</th><th>Aderência</th></tr></thead><tbody>{(data.aderencia || []).map((item, index) => <tr key={`${item.mes}-${item.enfermeiraId}-${item.escalaId}-${index}`}><td>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${item.mes}-01T12:00:00`))}</td><td>{item.enfermeira}</td><td>{item.escalaId === 'Sem escala identificada' ? 'Sem escala identificada' : `#${item.escalaId}`}</td><td>{item.previstas}</td><td>{item.realizadas}</td><td><strong className="adherence-rate">{item.percentual}%</strong></td></tr>)}{!loading && !(data.aderencia || []).length && <tr><td colSpan={6} className="report-no-results">Não há visitas previstas no recorte selecionado.</td></tr>}</tbody></table></div></section>
-
-    <section className="panel report-filters"><div className="report-section-heading"><div><h2>Atendimento geral</h2><p>Combine os filtros para refinar os resultados.</p></div><button className="text-action" onClick={resetFilters}>Limpar filtros</button></div>
-      <div className="report-filter-grid">
-        <label className="input-field"><span>Data inicial</span><input type="date" value={filters.dataInicio} onChange={e => setFilters({ ...filters, dataInicio: e.target.value })} /></label>
-        <label className="input-field"><span>Data final</span><input type="date" value={filters.dataFim} onChange={e => setFilters({ ...filters, dataFim: e.target.value })} /></label>
-        <label className="input-field"><span>Enfermeira habilitada</span><div className="select-wrap"><select value={filters.enfermeira} onChange={e => setFilters({ ...filters, enfermeira: e.target.value })}><option value="">Todas as enfermeiras</option>{data.enfermeiras.map(item => <option value={item.id} key={item.id}>{item.nome}</option>)}</select></div></label>
-        <label className="input-field"><span>Idoso</span><div className="report-search"><Search size={15} /><input value={filters.buscaIdoso} onChange={e => setFilters({ ...filters, buscaIdoso: e.target.value })} placeholder="Nome ou código" /></div></label>
-        <label className="input-field"><span>Idade mínima</span><input type="number" min="0" max="125" value={filters.idadeMin} onChange={e => setFilters({ ...filters, idadeMin: e.target.value })} placeholder="Qualquer" /></label>
-        <label className="input-field"><span>Idade máxima</span><input type="number" min="0" max="125" value={filters.idadeMax} onChange={e => setFilters({ ...filters, idadeMax: e.target.value })} placeholder="Qualquer" /></label>
-        <label className="input-field"><span>Região</span><div className="select-wrap"><select value={filters.regiao} onChange={e => setFilters({ ...filters, regiao: e.target.value })}><option value="">Todas as regiões</option><option value="SALVADOR">Salvador</option><option value="LAURO DE FREITAS">Lauro de Freitas</option></select></div></label>
-        <label className="input-field"><span>Status do atendimento</span><div className="select-wrap"><select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">Todos os status</option><option value="PENDENTE">Pendente</option><option value="CONFIRMADA">Confirmada</option><option value="EM_ATENDIMENTO">Em atendimento</option><option value="REALIZADA">Realizada</option><option value="CANCELADA">Cancelada</option></select></div></label>
+      <div className="report-stats">
+        <article className="report-stat"><span className="report-stat-icon lavender"><CalendarDays size={18} /></span><div><small>ATENDIMENTOS</small><strong>{data.resumo.total}</strong></div></article>
+        <article className="report-stat"><span className="report-stat-icon mint"><HeartHandshake size={18} /></span><div><small>REALIZADOS</small><strong>{data.resumo.realizadas}</strong></div></article>
+        <article className="report-stat"><span className="report-stat-icon peach"><Clock3 size={18} /></span><div><small>EM ABERTO</small><strong>{data.resumo.pendentes}</strong></div></article>
+        <article className="report-stat"><span className="report-stat-icon rose"><Star size={18} /></span><div><small>COM SATISFAÇÃO</small><strong>{data.resumo.comSatisfacao}</strong></div></article>
       </div>
-    </section>
+    </>}
 
-      <section className="panel report-table-panel"><div className="report-section-heading"><div><h2>Visitas encontradas</h2><p>{data.visitas.length} registros com os filtros selecionados.</p></div><span className="report-count"><UsersRound size={15} />{data.visitas.length}</span></div>
+    {section === 'aderencia' && <section className="panel report-table-panel adherence-panel"><div className="report-section-heading"><div><h2>Aderência das visitas por enfermeira e escala</h2><p>Realizadas sobre visitas agendadas no recorte de datas aplicado. Canceladas ficam fora do cálculo.</p></div><span className="report-count"><Activity size={14} />{data.aderencia?.length || 0} grupos mensais</span></div><div className="report-table-scroll"><table className="report-table"><thead><tr><th>Mês</th><th>Enfermeira</th><th>Escala</th><th>Previstas</th><th>Realizadas</th><th>Aderência</th></tr></thead><tbody>{(data.aderencia || []).map((item, index) => <tr key={`${item.mes}-${item.enfermeiraId}-${item.escalaId}-${index}`}><td>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${item.mes}-01T12:00:00`))}</td><td>{item.enfermeira}</td><td>{item.escalaId === 'Sem escala identificada' ? 'Sem escala identificada' : `#${item.escalaId}`}</td><td>{item.previstas}</td><td>{item.realizadas}</td><td><strong className="adherence-rate">{item.percentual}%</strong></td></tr>)}{!loading && !(data.aderencia || []).length && <tr><td colSpan={6} className="report-no-results">Não há visitas previstas no recorte selecionado.</td></tr>}</tbody></table></div></section>}
+
+    {section === 'atendimentos' && <section className="panel report-table-panel"><div className="report-section-heading"><div><h2>Visitas encontradas</h2><p>{data.visitas.length} registros com os filtros selecionados.</p></div><span className="report-count"><UsersRound size={15} />{data.visitas.length}</span></div>
       <div className="report-table-scroll"><table className="report-table"><thead><tr><th>Data</th><th>Idoso</th><th>Idade</th><th>Região</th><th>Escala</th><th>Enfermeira</th><th>Status</th><th>Satisfação</th></tr></thead><tbody>
         {data.visitas.map(visit => {
           const scores = ratings.map(([field]) => visit[field]).filter((score): score is number => typeof score === 'number' && Number.isFinite(score) && score >= 1 && score <= 5)
@@ -164,8 +206,7 @@ export default function ReportsWorkspace() {
         })}
         {!loading && data.visitas.length === 0 && <tr><td colSpan={8} className="report-no-results">Nenhum atendimento encontrado para esses filtros.</td></tr>}
       </tbody></table></div>
-    </section>
-    </>}
+    </section>}
 
     {section === 'satisfacao' && <>
       <section className="panel report-satisfaction"><div className="report-section-heading"><div><span className="eyebrow">FECHAMENTO DE SATISFAÇÃO</span><h2>Satisfação do contratante</h2><p>Período: {periodLabel}. Consolidação ao vivo das avaliações registradas.</p></div><span className="live-indicator"><span className="online-dot" /> Atualiza a cada 30 segundos</span></div>

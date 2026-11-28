@@ -1619,3 +1619,21 @@ input, select, textarea {
     transition-duration: .01ms !important;
   }
 }
+
+/* === Relatórios Limpos & Filtros Compactos === */
+.report-filters-compact {
+  display: grid;
+  gap: 12px;
+}
+.report-filter-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+.report-filter-extra {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  animation: cuidaFadeSlide .18s ease;
+}

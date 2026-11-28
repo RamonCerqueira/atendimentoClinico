@@ -2245,3 +2245,249 @@ input, select, textarea {
     border-top: 1px solid var(--line);
   }
 }
+
+/* === Sistema Global de Botões, Choice Cards, Histórico & Intercorrências === */
+.primary, .secondary {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: -.01em;
+}
+.primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 92%, #fff) 0%, var(--brand) 100%) !important;
+  border: 1px solid var(--brand-dark) !important;
+  color: #fff !important;
+  box-shadow: 0 1px 2px rgba(27, 40, 52, .08), inset 0 1px 0 rgba(255, 255, 255, .22) !important;
+}
+.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, var(--brand) 0%, var(--brand-dark) 100%) !important;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 28%, transparent) !important;
+}
+.secondary {
+  background: var(--white) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 1px 2px rgba(27, 40, 52, .04) !important;
+}
+.secondary:hover:not(:disabled) {
+  background: var(--paper) !important;
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--line)) !important;
+}
+.small {
+  min-height: 34px !important;
+  padding: 6px 12px !important;
+  font-size: 12.5px !important;
+  border-radius: 8px !important;
+}
+.icon-button {
+  border-radius: 9px !important;
+  box-shadow: 0 1px 2px rgba(27, 40, 52, .04) !important;
+}
+
+/* Superfícies mais limpas em Avaliação Geral / Pele e Curativos / Plano de Cuidado */
+.evolution-panel .choice-field,
+.evolution-panel .full-field,
+.evolution-care-plan .care-plan-grid .input-field,
+.clinical-rating {
+  background: var(--paper) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 12px !important;
+}
+.evolution-panel .choice-card {
+  background: var(--white) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  min-height: 44px !important;
+}
+.evolution-panel .choice-card.selected {
+  background: var(--brand-pale) !important;
+  border-color: var(--brand) !important;
+  color: var(--brand-dark) !important;
+}
+.care-plan-footer {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: flex-end !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+}
+.care-plan-footer > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Histórico Clínico legível (substituindo chips minúsculos de styles.css) */
+.history-vitals span,
+.history-tags span {
+  font-size: 12px !important;
+  padding: 5px 10px !important;
+  border-radius: 8px !important;
+}
+.history-vitals span small {
+  font-size: 10px !important;
+  margin-right: 4px;
+}
+
+/* Intercorrências */
+.intercurrence-workspace {
+  display: grid;
+  gap: 16px;
+  max-width: 1180px;
+  margin-inline: auto;
+  width: 100%;
+  min-width: 0;
+}
+.intercurrence-workspace .page-heading {
+  margin-bottom: 0 !important;
+}
+.incident-form-panel {
+  overflow: visible !important;
+}
+.incident-form-body {
+  padding: 18px 20px 20px;
+  display: grid;
+  gap: 16px;
+}
+.incident-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.incident-form-full {
+  grid-column: 1 / -1;
+}
+.incident-patient-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  margin-top: 6px;
+  max-height: 240px;
+  overflow: auto;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  box-shadow: var(--shadow-lg);
+  padding: 4px;
+}
+.incident-patient-option {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.incident-patient-option:hover {
+  background: var(--paper);
+}
+.incident-patient-option strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.incident-patient-option small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.incident-dropdown-empty {
+  padding: 12px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.incident-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.incident-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--line);
+  transition: background .14s ease;
+}
+.incident-card:last-child {
+  border-bottom: 0;
+}
+.incident-card:hover {
+  background: color-mix(in srgb, var(--brand-pale) 22%, var(--white));
+}
+.incident-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.incident-card-badges time {
+  font-size: 12px;
+  color: var(--subtle);
+}
+.incident-card-main h3 {
+  margin: 8px 0 0;
+  font-size: 15.5px;
+  color: var(--ink);
+}
+.incident-card-main h3 small {
+  font-weight: 500;
+  color: var(--muted);
+}
+.incident-relato {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: var(--ink);
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.incident-notes {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+}
+.incident-notes p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.incident-meta {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--subtle);
+}
+.incident-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .incident-form-body {
+    padding: 14px;
+  }
+  .incident-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .incident-card {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+  .incident-card-actions {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+}

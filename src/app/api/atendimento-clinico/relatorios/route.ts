@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
     const ageMin = ageMinValue === null || ageMinValue === '' ? Number.NaN : Number(ageMinValue)
     const ageMax = ageMaxValue === null || ageMaxValue === '' ? Number.NaN : Number(ageMaxValue)
     const region = String(params.get('regiao') || '').trim().toUpperCase()
+    const neighborhood = String(params.get('bairro') || '').trim().slice(0, 100)
     const status = String(params.get('status') || '').trim().toUpperCase()
 
     if (dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) filters.push(Prisma.sql`v.DataHora >= CAST(${dateFrom} AS date)`)
@@ -56,6 +57,10 @@ export async function GET(request: NextRequest) {
     if (Number.isInteger(ageMax) && ageMax >= 0) filters.push(Prisma.sql`DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)), dn.DataNascimento) > CAST(v.DataHora AS date) THEN 1 ELSE 0 END <= ${ageMax}`)
     if (region === 'SALVADOR') filters.push(Prisma.sql`UPPER(LTRIM(RTRIM(c.Cidade))) LIKE N'%SALVADOR%'`)
     if (region === 'LAURO DE FREITAS') filters.push(Prisma.sql`UPPER(LTRIM(RTRIM(c.Cidade))) LIKE N'%LAURO DE FREITAS%'`)
+    if (neighborhood) {
+      const escapedBairro = `%${neighborhood.replace(/[\[%_]/g, value => `[${value}]`)}%`
+      filters.push(Prisma.sql`UPPER(LTRIM(RTRIM(ISNULL(c.Bairro, N'')))) LIKE UPPER(${escapedBairro})`)
+    }
     if (status && ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO', 'REALIZADA', 'CANCELADA'].includes(status)) filters.push(Prisma.sql`v.Status = ${status}`)
 
     const whereClause = filters.length ? Prisma.sql`WHERE ${Prisma.join(filters, ' AND ')}` : Prisma.empty

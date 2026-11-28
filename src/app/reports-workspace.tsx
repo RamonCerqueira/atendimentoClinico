@@ -53,7 +53,7 @@ export default function ReportsWorkspace() {
   const [year, setYear] = useState(new Date().getFullYear())
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [quarter, setQuarter] = useState(Math.floor(new Date().getMonth() / 3) + 1)
-  const [filters, setFilters] = useState({ dataInicio: '', dataFim: '', enfermeira: '', buscaIdoso: '', idadeMin: '', idadeMax: '', regiao: '', status: '' })
+  const [filters, setFilters] = useState({ dataInicio: '', dataFim: '', enfermeira: '', buscaIdoso: '', bairro: '', idadeMin: '', idadeMax: '', regiao: '', status: '' })
   const periodRange = useMemo(() => {
     const startMonth = period === 'anual' ? 0 : period === 'trimestral' ? (quarter - 1) * 3 : month - 1
     const monthCount = period === 'anual' ? 12 : period === 'trimestral' ? 3 : 1
@@ -101,8 +101,8 @@ export default function ReportsWorkspace() {
     return () => { live = false; window.clearTimeout(timer); window.clearInterval(interval); controller.abort() }
   }, [query, refreshKey, section])
 
-  const resetFilters = () => setFilters({ dataInicio: '', dataFim: '', enfermeira: '', buscaIdoso: '', idadeMin: '', idadeMax: '', regiao: '', status: '' })
-  const extraFiltersCount = [filters.status, filters.regiao, filters.idadeMin, filters.idadeMax].filter(Boolean).length
+  const resetFilters = () => setFilters({ dataInicio: '', dataFim: '', enfermeira: '', buscaIdoso: '', bairro: '', idadeMin: '', idadeMax: '', regiao: '', status: '' })
+  const extraFiltersCount = [filters.bairro, filters.status, filters.regiao, filters.idadeMin, filters.idadeMax].filter(Boolean).length
   const averages = data.resumo.mediasSatisfacao || {}
   const feedbacks = data.visitas.filter(visit => [...ratings, ...legacyRatings].some(([field]) => Number(visit[field]) > 0) || String(visit.Satisfacao || '').trim())
   const periodLabel = period === 'anual' ? String(year) : period === 'trimestral' ? `${quarter}º trimestre de ${year}` : `${new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(new Date(year, month - 1, 1))} de ${year}`
@@ -177,6 +177,7 @@ export default function ReportsWorkspace() {
           {(filters.dataInicio || filters.dataFim || filters.enfermeira || filters.buscaIdoso || extraFiltersCount > 0) && <button type="button" className="text-action" onClick={resetFilters}>Limpar tudo</button>}
         </div>
         {moreFiltersOpen && <div className="report-filter-grid report-filter-extra">
+          <label className="input-field"><span>Bairro</span><div className="report-search"><Search size={15} /><input value={filters.bairro} onChange={e => setFilters({ ...filters, bairro: e.target.value })} placeholder="Ex.: Pituba, Barra" /></div></label>
           <label className="input-field"><span>Status</span><div className="select-wrap"><select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">Todos os status</option><option value="PENDENTE">Pendente</option><option value="CONFIRMADA">Confirmada</option><option value="EM_ATENDIMENTO">Em atendimento</option><option value="REALIZADA">Realizada</option><option value="CANCELADA">Cancelada</option></select></div></label>
           <label className="input-field"><span>Região</span><div className="select-wrap"><select value={filters.regiao} onChange={e => setFilters({ ...filters, regiao: e.target.value })}><option value="">Todas as regiões</option><option value="SALVADOR">Salvador</option><option value="LAURO DE FREITAS">Lauro de Freitas</option></select></div></label>
           <label className="input-field"><span>Idade mínima</span><input type="number" min="0" max="125" value={filters.idadeMin} onChange={e => setFilters({ ...filters, idadeMin: e.target.value })} placeholder="Qualquer" /></label>

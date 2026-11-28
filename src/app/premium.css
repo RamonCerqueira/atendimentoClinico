@@ -1788,3 +1788,43 @@ input, select, textarea {
     white-space: nowrap;
   }
 }
+
+/* === Mobile Header & Agenda Hero Encaixe Perfeito === */
+@media (max-width: 760px) {
+  .topbar {
+    padding: 8px 14px !important;
+  }
+  .topbar-logo-img {
+    height: 26px !important;
+    width: auto !important;
+    margin-right: 4px;
+  }
+  .agenda-hero-heading {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    text-align: left !important;
+    gap: 12px !important;
+  }
+  .agenda-hero-heading > div:first-child {
+    width: 100% !important;
+    text-align: left !important;
+  }
+  .agenda-hero-actions {
+    display: grid !important;
+    grid-template-columns: 1fr 1.2fr !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  .agenda-hero-actions .date-picker-wrap {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    margin-left: 0 !important;
+    justify-content: space-between !important;
+  }
+  .agenda-hero-actions .secondary,
+  .agenda-hero-actions .primary {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+}

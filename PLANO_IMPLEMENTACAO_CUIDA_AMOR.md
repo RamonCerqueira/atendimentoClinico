@@ -1,4 +1,4 @@
-# Plano de Implementação · Atendimento Clínico Cuida Amor 🩺❤️
+# Plano de Implementação · Atendimento Clínico Cuida e Amor 🩺❤️
 
 > **Versão:** 1.0  
 > **Status:** Implementado — build e TypeScript do subprojeto aprovados  
@@ -8,7 +8,7 @@
 ---
 
 ## 1. Visão Geral e Objetivo
-Transformar o subprojeto **Atendimento Clínico** na ferramenta de campo definitiva para a equipe de enfermagem da **Cuida Amor**, combinando:
+Transformar o subprojeto **Atendimento Clínico** na ferramenta de campo definitiva para a equipe de enfermagem da **Cuida e Amor**, combinando:
 1. **Agilidade em Campo (Mobile/Tablet):** Roteirização rápida por bairro, integração com GPS (Waze/Google Maps), consulta histórica em 1 clique e formulários intuitivos.
 2. **Cuidado Humanizado:** Alertas visuais automáticos de sinais vitais e geração de resumo amigável para envio à família via WhatsApp.
 3. **Controle e Governança:** Painel gerencial de aderência de visitas, auditoria e consolidação das 4 notas de satisfação do contratante.
@@ -19,14 +19,14 @@ Transformar o subprojeto **Atendimento Clínico** na ferramenta de campo definit
 
 | Funcionalidade | Protótipo HTML | App Atual (`atendimento-clinico/`) | Meta de Excelência (Este Plano) |
 | :--- | :--- | :--- | :--- |
-| **Identidade Visual** | Cuida e Amor | Cuida Amor (Atualizado) | Paleta harmoniosa, logotipo oficial e modo claro/escuro impecáveis |
+| **Identidade Visual** | Cuida e Amor | Cuida e Amor (Atualizado) | Paleta harmoniosa, logotipo oficial e modo claro/escuro impecáveis |
 | **Banco de Dados** | `localStorage` estático | SQL Server via SoftCare API | Dados reais, sincronizados e persistentes |
 | **Roteiro por Bairro** | ✅ Agrupamento por bairro | ❌ Busca individual | **Agrupamento por bairro e agendamento em lote** |
 | **Acesso a GPS** | ❌ Não possui | ❌ Não possui | **Botão 1-toque para Google Maps e Waze** |
 | **Consulta Histórica** | ✅ Banner no topo do form | Aba separada | **Gaveta/modal para espiar a última visita durante o preenchimento** |
 | **Alertas Clínicos** | ❌ Apenas inputs simples | Inputs validados | **Destaque visual em sinais vitais críticos (PA, SpO2, HGT)** |
 | **Resumo Familiar** | ❌ Não possui | ❌ Não possui | **Gerador de mensagem formatada para WhatsApp do contratante** |
-| **Satisfação** | 4 notas em estrelas | 4 notas em estrelas + NPS | 4 estrelas Cuida Amor + feedback consolidado |
+| **Satisfação** | 4 notas em estrelas | 4 notas em estrelas + NPS | 4 estrelas Cuida e Amor + feedback consolidado |
 
 ---
 
@@ -89,9 +89,9 @@ graph TD
     🩹 Cuidados: Curativo renovado sem intercorrências.
     
     Atenciosamente,
-    Equipe Cuida Amor · Excelência no Cuidado ❤️
+    Equipe Cuida e Amor · Excelência no Cuidado ❤️
     ```
-- [x] **3.3. Formulário de Satisfação Cuida Amor**
+- [x] **3.3. Formulário de Satisfação Cuida e Amor**
   - Garantir o registro das 4 estrelas com feedback direto:
     1. Monitoramento & Comunicação
     2. Suporte da Enfermagem
@@ -105,7 +105,7 @@ graph TD
 
 - [x] **4.1. Painel de Aderência e Visitas Realizadas**
   - Indicador mensal de metas de visitas cumpridas por enfermeira e por escala.
-- [x] **4.2. Relatório de Satisfação Consolidado Cuida Amor**
+- [x] **4.2. Relatório de Satisfação Consolidado Cuida e Amor**
   - Média ponderada das avaliações dos clientes, com alertas para notas $\le 3$ estrelas para intervenção preventiva imediata.
 - [x] **4.3. Exportação e Ficha de Impressão A4**
   - Geração de relatório para conferência médica e do contratante em formato PDF padrão institucional.

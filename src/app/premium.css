@@ -1,4 +1,4 @@
-/* Cuida Amor Atendimento Clínico — Design System & Visual Excellence */
+/* Cuida e Amor Atendimento Clínico — Design System & Visual Excellence */
 :root {
   color-scheme: light;
   --ink: #1b2834;
@@ -713,7 +713,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .patient-profile .profile-name h2 { overflow-wrap: anywhere; }
 }
 
-/* Cuida Amor Brand & Logo Styles */
+/* Cuida e Amor Brand & Logo Styles */
 .login-art-logo-card {
   display: inline-flex;
   align-items: center;

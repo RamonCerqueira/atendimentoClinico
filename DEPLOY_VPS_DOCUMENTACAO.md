@@ -1,4 +1,4 @@
-# Documentação de Deploy na VPS — Cuida & Amor
+# Documentação de Deploy na VPS — Cuida e Amor
 
 > **Data do registro:** 27/11/2026  
 > **Servidor (VPS):** `185.189.1.68` (Ubuntu 24.04.5 LTS, Node `v20.20.2`, npm `10.8.2`, Nginx, PM2, Certbot)  
@@ -34,7 +34,7 @@
 
 | Projeto | URL (HTTPS) | Diretório na VPS | PM2 | Porta | Repositório Git |
 |---|---|---|---|---|---|
-| **Curso Cuida & Amor** | https://curso.cuidaeamor.com.br/ | `/var/www/cursocuidaamor` | `cursocuidaamor` | `3001` | `RamonCerqueira/CURSOCUIDAAMOR` |
+| **Curso Cuida e Amor** | https://curso.cuidaeamor.com.br/ | `/var/www/cursocuidaamor` | `cursocuidaamor` | `3001` | `RamonCerqueira/CURSOCUIDAAMOR` |
 | **Atendimento Clínico** | https://clinico.cuidaeamor.com.br/ | `/var/www/atendimentoClinico` | `atendimentoClinico` | `3002` | `RamonCerqueira/atendimentoClinico` |
 
 ### Configurações aplicadas na VPS

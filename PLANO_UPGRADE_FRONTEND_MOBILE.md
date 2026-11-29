@@ -1,4 +1,4 @@
-# Plano geral de evolução do frontend — Cuida Amor
+# Plano geral de evolução do frontend — Cuida e Amor
 
 Data: 27/11/2026. Aplicação em produção. Este documento complementa o plano funcional existente; não declara o upgrade concluído.
 

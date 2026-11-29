@@ -1,4 +1,4 @@
-# Relatório Final de Transformação UI/UX — Cuida & Amor Clínico
+# Relatório Final de Transformação UI/UX — Cuida e Amor Clínico
 
 > **URL de produção:** https://clinico.cuidaeamor.com.br/  
 > **Status:** Aplicado, compilado e validado sem alteração de APIs, banco de dados ou regras de negócio.

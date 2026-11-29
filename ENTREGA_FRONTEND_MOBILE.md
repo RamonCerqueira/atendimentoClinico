@@ -1,4 +1,4 @@
-# Remodelação do frontend — Cuida Amor
+# Remodelação do frontend — Cuida e Amor
 
 Implementação local de 27/11/2026. Nenhuma publicação, migração ou alteração de dados de produção executada.
 

@@ -5,8 +5,8 @@ import './reports.css'
 import './premium.css'
 
 export const metadata: Metadata = {
-  title: 'Atendimento Clínico · Cuida Amor',
-  description: 'Agenda de visitas e evolução clínica Cuida Amor',
+  title: 'Atendimento Clínico · Cuida e Amor',
+  description: 'Agenda de visitas e evolução clínica Cuida e Amor',
   manifest: '/manifest.json',
   icons: {
     icon: '/logo01.svg',

@@ -222,7 +222,7 @@ export default function ReportsWorkspace() {
             <button className="secondary" onClick={() => window.print()}><Printer size={15} />Imprimir / PDF</button>
           </div>
         </div>
-        <div className="report-print-heading"><img src="/logo01.svg" alt="Cuida Amor" /><div><h1>Relatório de satisfação · Cuida Amor</h1><p>{periodLabel} · Gerado em {new Date().toLocaleDateString('pt-BR')}</p></div></div>
+        <div className="report-print-heading"><img src="/logo01.svg" alt="Cuida e Amor" /><div><h1>Relatório de satisfação · Cuida e Amor</h1><p>{periodLabel} · Gerado em {new Date().toLocaleDateString('pt-BR')}</p></div></div>
         <div className="satisfaction-period">
           <div className="period-options" role="group" aria-label="Período do relatório">{(['mensal', 'trimestral', 'anual'] as const).map(value => <button className={period === value ? 'active' : ''} key={value} onClick={() => setPeriod(value)}>{value.charAt(0).toUpperCase() + value.slice(1)}</button>)}</div>
           <label className="period-select"><span>Ano</span><input type="number" min="2000" max="2100" value={year} onChange={event => setYear(Number(event.target.value))} /></label>

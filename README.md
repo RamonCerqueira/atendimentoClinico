@@ -1,4 +1,4 @@
-# Atendimento Clínico Cuida Amor
+# Atendimento Clínico Cuida e Amor
 
 Aplicação Next.js independente para agenda de visitas, prontuário de atendimento, plano de cuidado e relatórios clínicos. O frontend e as APIs ficam neste projeto; os dados continuam no mesmo SQL Server e nas tabelas compartilhadas com o SoftCare principal.
 

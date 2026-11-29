@@ -1,4 +1,4 @@
-# Auditoria de Frontend & Plano de Transformação UI/UX — Cuida & Amor Clínico
+# Auditoria de Frontend & Plano de Transformação UI/UX — Cuida e Amor Clínico
 
 > **URL de produção:** https://clinico.cuidaeamor.com.br/  
 > **Stack:** Next.js 14.2.35 (App Router) · React 18 · TypeScript · Tailwind CSS + CSS modular (`styles.css`, `patient-details.css`, `reports.css`, `premium.css`) · Lucide Icons  

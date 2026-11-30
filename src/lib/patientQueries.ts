@@ -74,6 +74,7 @@ export async function getVisitEligiblePatients(dateKey: string, search = '', lim
       AND (UPPER(seg.Segmento) LIKE N'%PACIENTE%' OR UPPER(seg.Segmento) LIKE N'%IDOSO%' OR c.CodSeg = 2)
       AND sc.Pedido IS NOT NULL
       AND (${query} = N'' OR c.Cliente LIKE ${like} OR c.Razao LIKE ${like} OR c.CPF LIKE ${like} OR c.CGC LIKE ${like} OR c.Bairro LIKE ${like}
+        OR resp.Cliente LIKE ${like} OR resp.Razao LIKE ${like}
         OR (${byCode ? 1 : 0} = 1 AND c.CodCli = ${byCode ? numeric : 0}))
       AND (${neighborhoodQuery} = N'' OR (${exactNeighborhood ? 1 : 0} = 1
         AND UPPER(LTRIM(RTRIM(ISNULL(c.Bairro, N'')))) = UPPER(LTRIM(RTRIM(${neighborhoodQuery})))

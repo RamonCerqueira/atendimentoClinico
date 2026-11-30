@@ -153,12 +153,13 @@ export default function AtendimentoClinico() {
     if (!authenticated || !bookingOpen || bookingVisitId) return
     let current = true
     const neighborhood = bookingNeighborhood || bookingNeighborhoodSearch.trim()
-    const query = bookingNeighborhood ? bookingPatientSearch.trim() : ''
+    const query = bookingPatientSearch.trim()
     const hasSearch = Boolean(query || neighborhood)
     if (!hasSearch) { setBookingCandidates([]); setBookingCandidatesLoading(false); return }
     setBookingCandidatesLoading(true)
     const timer = window.setTimeout(() => {
-      const params = new URLSearchParams({ data: bookingDate, limit: '50', bairro: neighborhood })
+      const params = new URLSearchParams({ data: bookingDate, limit: '50' })
+      if (neighborhood) params.set('bairro', neighborhood)
       if (query) params.set('busca', query)
       if (bookingNeighborhood) params.set('bairroExato', '1')
       api(`/api/pacientes?${params.toString()}`)
@@ -536,15 +537,17 @@ export default function AtendimentoClinico() {
   }
 
   function toggleBookingPatient(id: string, neighborhood: string) {
-    if (bookingNeighborhood && neighborhoodKey(bookingNeighborhood) !== neighborhoodKey(neighborhood)) return
+    if (bookingNeighborhood && neighborhood && neighborhoodKey(bookingNeighborhood) !== neighborhoodKey(neighborhood)) return
     const selected = bookingPatients.includes(id)
     const next = selected ? bookingPatients.filter(value => value !== id) : [...bookingPatients, id]
     setBookingPatients(next)
     const selectedRecord = bookingCandidates.find(item => String(item.id) === id)
     if (selectedRecord) setBookingPatientRecords(previous => ({ ...previous, [id]: selectedRecord }))
     setBookingPatient('')
-    setBookingNeighborhood(neighborhood)
-    setBookingNeighborhoodSearch(neighborhood)
+    if (neighborhood) {
+      setBookingNeighborhood(neighborhood)
+      setBookingNeighborhoodSearch(neighborhood)
+    }
   }
 
   function chooseBookingNeighborhood(neighborhood: string) {
@@ -865,7 +868,7 @@ export default function AtendimentoClinico() {
               <input id="booking-patient-search" type="text" autoComplete="off" placeholder={bookingNeighborhood ? `Filtrar idosos em ${bookingNeighborhood}…` : 'Busque direto por nome, código ou CPF'} value={bookingPatientSearch} onChange={event => setBookingPatientSearch(event.target.value)} />
               {bookingPatientSearch && <button type="button" className="booking-clear-search" onClick={() => setBookingPatientSearch('')} aria-label="Limpar busca de idoso"><X size={16} /></button>}
             </div>
-            {(bookingNeighborhood || bookingPatientSearch.trim()) && <div className="booking-patient-results" aria-label="Resultados da busca de idosos">{bookingCandidatesLoading ? <div className="booking-no-results">Pesquisando idosos com escala ativa…</div> : bookingGroupPatients.length ? bookingGroupPatients.map(item => { const id = String(item.id); const checked = bookingPatients.includes(id); return <label className={`booking-patient-option ${checked ? 'selected' : ''}`} key={id}><input type="checkbox" checked={checked} onChange={() => toggleBookingPatient(id, bookingNeighborhood || neighborhoodLabel(item.bairro))} /><span><strong>{bookingPatientLabel(item)}</strong><small>Ficha #{item.id}{!bookingNeighborhood && item.bairro ? ` · ${neighborhoodLabel(item.bairro)}` : ''}{years(item.data_nascimento) ? ` · ${years(item.data_nascimento)} anos` : ''}</small></span></label>}) : <div className="booking-no-results">Nenhum idoso com escala ativa encontrado{bookingNeighborhood ? ` em ${bookingNeighborhood}` : ''}.</div>}</div>}
+            {(bookingNeighborhood || bookingPatientSearch.trim()) && <div className="booking-patient-results" aria-label="Resultados da busca de idosos">{bookingCandidatesLoading ? <div className="booking-no-results">Pesquisando idosos com escala ativa…</div> : bookingGroupPatients.length ? bookingGroupPatients.map(item => { const id = String(item.id); const checked = bookingPatients.includes(id); return <label className={`booking-patient-option ${checked ? 'selected' : ''}`} key={id}><input type="checkbox" checked={checked} onChange={() => toggleBookingPatient(id, bookingNeighborhood || item.bairro?.trim() || '')} /><span><strong>{bookingPatientLabel(item)}</strong><small>Ficha #{item.id}{!bookingNeighborhood && item.bairro ? ` · ${neighborhoodLabel(item.bairro)}` : ''}{years(item.data_nascimento) ? ` · ${years(item.data_nascimento)} anos` : ''}</small></span></label>}) : <div className="booking-no-results">Nenhum idoso com escala ativa encontrado{bookingNeighborhood ? ` em ${bookingNeighborhood}` : ''}.</div>}</div>}
           </div>
           {bookingPatients.length > 0 && <div className="booking-selected-patients"><div className="booking-selected-heading"><strong>Selecionados</strong><span>{bookingPatients.length}</span></div>{bookingPatients.map(id => { const item = getBookingPatient(id); const label = item ? bookingPatientLabel(item) : `Idoso #${id}`; return <div className="booking-selected-patient" key={id}><span><strong>{label}</strong><small>Ficha #{id}{item && years(item.data_nascimento) ? ` · ${years(item.data_nascimento)} anos` : ''}</small></span><button type="button" className="booking-clear-search" onClick={() => toggleBookingPatient(id, bookingNeighborhood)} aria-label={`Remover ${label}`}><X size={16} /></button></div>})}</div>}
         </>
@@ -874,7 +877,7 @@ export default function AtendimentoClinico() {
       {isAdmin && !bookingVisitId && <label className="input-field admin-nurse-field"><span>Enfermeira responsável</span><div className="select-wrap"><select value={bookingNurse} onChange={event => setBookingNurse(event.target.value)} required><option value="">Selecione uma enfermeira habilitada</option>{nurses.map(item => <option value={item.id} key={item.id}>{item.nome}</option>)}</select><ChevronDown size={15} /></div></label>}
       <div className="booking-fields"><label className="input-field"><span>Data da visita</span><input type="date" value={bookingDate} onChange={event => changeBookingDate(event.target.value)} min={dayKey(new Date())} required /></label><label className="input-field"><span>{bookingVisitId || bookingSelection.length <= 1 ? 'Horário' : 'Primeiro horário'}</span><input type="time" value={bookingTime} onChange={event => setBookingTime(event.target.value)} min={bookingDate === dayKey(new Date()) ? currentLocalTime() : undefined} required /></label></div>
       {!bookingVisitId && bookingSelection.length > 1 && <div className="booking-sequence"><strong>{bookingSelection.length} visitas · {bookingNeighborhood}</strong>{bookingSelection.map((id, index) => { const item = getBookingPatient(id); const slot = batchTimeSlots[index]; return <div key={id}><span>{index + 1}. {item ? bookingPatientLabel(item) : `Idoso #${id}`}</span><time>{slot && slot.date === bookingDate ? slot.time : 'Fora do dia'}</time></div> })}<small>Intervalo sugerido de 90 minutos entre cada visita.</small></div>}
-      {!bookingVisitId && bookingSelection.length === 0 && <p className="booking-help">Busque um bairro e, em seguida, pesquise e selecione um ou mais idosos com escala ativa.</p>}
+      {!bookingVisitId && bookingSelection.length === 0 && <p className="booking-help">Busque direto pelo idoso ou filtre por um bairro para selecionar um ou mais idosos com escala ativa.</p>}
       <div className="modal-footer"><button type="button" className="secondary" onClick={() => { setBookingOpen(false); setBookingVisitId(null) }}>Voltar</button><button className="primary" disabled={bookingVisitId ? !bookingPatient : !bookingSelection.length || (isAdmin && !bookingNurse) || batchTimeSlots.some(slot => slot.date !== bookingDate)}><CalendarDays size={16} />{bookingVisitId ? 'Salvar novo horário' : bookingSelection.length > 1 ? `Agendar ${bookingSelection.length} visitas` : 'Adicionar à agenda'}</button></div>
     </form></section></div>}
   </main>

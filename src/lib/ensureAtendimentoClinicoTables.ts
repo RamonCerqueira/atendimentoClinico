@@ -100,6 +100,15 @@ export async function ensureAtendimentoClinicoTables() {
         CREATE INDEX IX_AtClinInter_Paciente_DataHora ON AtendimentoClinicoIntercorrencia(CodCli, DataHora DESC);
         CREATE INDEX IX_AtClinInter_Status_DataHora ON AtendimentoClinicoIntercorrencia(Status, DataHora DESC);
       END
+      IF OBJECT_ID(N'AtendimentoClinicoAcessoVinculo', N'U') IS NULL
+      BEGIN
+        CREATE TABLE AtendimentoClinicoAcessoVinculo (
+          CodUsu INT NOT NULL PRIMARY KEY,
+          CodCli INT NOT NULL,
+          AtualizadoEm DATETIME2 NOT NULL CONSTRAINT DF_AtClinAcessoVinc_At DEFAULT SYSUTCDATETIME()
+        );
+        CREATE INDEX IX_AtClinAcessoVinc_CodCli ON AtendimentoClinicoAcessoVinculo(CodCli);
+      END
     `)
     await prisma.$executeRawUnsafe(`
       IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'Equipe' AND Object_ID=Object_ID(N'Senha')) ALTER TABLE Senha ADD Equipe VARCHAR(100) NULL;

@@ -30,7 +30,7 @@ export function isPrivilegedActor(actor: ClinicalActor) {
 }
 
 export function canUseClinicalApp(actor: ClinicalActor) {
-  return isPrivilegedActor(actor) || (actor.perfil === '6' && actor.atendimentoClinico)
+  return isPrivilegedActor(actor) || actor.atendimentoClinico
 }
 
 export async function createClinicalToken(actor: ClinicalActor, maxAgeSeconds = 8 * 60 * 60) {

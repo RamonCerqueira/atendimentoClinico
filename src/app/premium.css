@@ -2648,3 +2648,194 @@ input, select, textarea {
     box-sizing: border-box !important;
   }
 }
+
+/* === Página de Gestão de Acessos (Op106 / Segmentos / Senha 4 dígitos) === */
+.access-workspace {
+  display: grid;
+  gap: 16px;
+  max-width: 1180px;
+  margin-inline: auto;
+  width: 100%;
+  min-width: 0;
+}
+.access-workspace .page-heading {
+  margin-bottom: 0 !important;
+}
+.access-kpi-bar {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+.access-filters-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 310px);
+  gap: 12px;
+  align-items: end;
+}
+.access-segment-select {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.access-segment-select span {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--subtle);
+}
+.access-segment-select select {
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+  width: 100%;
+  min-width: 0;
+}
+.access-segment-select select:focus {
+  border-color: var(--brand);
+  background: var(--white);
+  box-shadow: var(--focus);
+}
+.access-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--line);
+  transition: background .14s ease;
+}
+.access-row:last-child {
+  border-bottom: 0;
+}
+.access-row:hover {
+  background: color-mix(in srgb, var(--brand-pale) 26%, var(--white));
+}
+.access-row-main {
+  min-width: 0;
+  flex: 1;
+}
+.access-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.access-row-top strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.access-row-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+  word-break: break-word;
+}
+.access-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.access-modal-form {
+  display: grid;
+  gap: 16px;
+}
+.access-existing-box {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.access-existing-box small {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  color: var(--subtle);
+}
+.access-existing-box strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: var(--ink);
+  word-break: break-word;
+}
+.access-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+.access-toggle-row:hover {
+  border-color: color-mix(in srgb, var(--brand) 42%, var(--line));
+}
+.access-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--brand);
+  flex-shrink: 0;
+}
+.access-toggle-row span {
+  display: grid;
+  gap: 2px;
+}
+.access-toggle-row strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.access-toggle-row small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.spin-icon {
+  animation: spin 0.9s linear infinite;
+}
+@media (max-width: 760px) {
+  .access-kpi-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .access-kpi-bar .pending-kpi-card:last-child {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+  .access-filters-row {
+    grid-template-columns: 1fr;
+  }
+  .access-row {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px;
+    gap: 10px;
+  }
+  .access-row-actions {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .access-row-actions > button {
+    flex: 1 1 auto;
+  }
+  .access-existing-box {
+    grid-template-columns: 1fr;
+  }
+  .nav-item .nav-label {
+    font-size: 9px !important;
+  }
+}

@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     `
     const enfermeiras = await prisma.$queryRaw<Array<{ CodUsu: number; Usuario: string | null }>>`
       SELECT CodUsu, Usuario FROM Senha
-      WHERE LTRIM(RTRIM(ISNULL(Perfil, ''))) = '6' AND AtendimentoClinico = 1
+      WHERE (UPPER(LTRIM(RTRIM(ISNULL(Op106, '')))) = 'X' OR AtendimentoClinico = 1)
       ORDER BY Usuario
     `
     return NextResponse.json(
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
       }
       const permittedNurse = await prisma.$queryRaw<any[]>`
         SELECT TOP 1 CodUsu FROM Senha
-        WHERE CodUsu = ${enfermeiraCodUsu} AND LTRIM(RTRIM(ISNULL(Perfil, ''))) = '6' AND AtendimentoClinico = 1
+        WHERE CodUsu = ${enfermeiraCodUsu} AND (UPPER(LTRIM(RTRIM(ISNULL(Op106, '')))) = 'X' OR AtendimentoClinico = 1)
       `
       if (!permittedNurse.length) return NextResponse.json({ sucesso: false, mensagem: 'A profissional selecionada não está habilitada para visitas' }, { status: 400 })
     }

@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       }
       const permitted = await prisma.$queryRaw<any[]>`
         SELECT TOP 1 CodUsu FROM Senha
-        WHERE CodUsu = ${nurseId} AND LTRIM(RTRIM(ISNULL(Perfil, ''))) = '6' AND AtendimentoClinico = 1
+        WHERE CodUsu = ${nurseId} AND (UPPER(LTRIM(RTRIM(ISNULL(Op106, '')))) = 'X' OR AtendimentoClinico = 1)
       `
       if (!permitted.length) return NextResponse.json({ sucesso: false, mensagem: 'A profissional selecionada não está habilitada para visitas' }, { status: 400 })
     }

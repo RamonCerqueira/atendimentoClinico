@@ -19,7 +19,7 @@ export async function middleware(request: NextRequest) {
     const role = String(payload.role || '').toUpperCase()
     const otavio = id === 59 || normalized(payload.nome).includes('OTAVIO') || normalized(payload.email).includes('OTAVIO')
     const privileged = perfil === '3' || ['ADMIN', 'ADM'].includes(role) || otavio
-    const nurseAllowed = perfil === '6' && payload.atendimentoClinico === true
+    const nurseAllowed = payload.atendimentoClinico === true
     if (!privileged && !nurseAllowed) return NextResponse.json({ sucesso: false, mensagem: 'Acesso disponível para enfermagem habilitada e administração.' }, { status: 403 })
 
     const headers = new Headers(request.headers)

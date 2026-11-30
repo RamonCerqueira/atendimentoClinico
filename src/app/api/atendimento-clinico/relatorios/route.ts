@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
     `)
     const enfermeiras = await prisma.$queryRaw<Array<{ CodUsu: number; Usuario: string | null }>>`
       SELECT CodUsu, Usuario FROM Senha
-      WHERE LTRIM(RTRIM(ISNULL(Perfil, ''))) = '6' AND AtendimentoClinico = 1
+      WHERE (UPPER(LTRIM(RTRIM(ISNULL(Op106, '')))) = 'X' OR AtendimentoClinico = 1)
       ORDER BY Usuario
     `
     const media = (field: typeof ratingFields[number]) => {

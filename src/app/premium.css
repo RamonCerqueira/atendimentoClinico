@@ -2839,3 +2839,150 @@ input, select, textarea {
     font-size: 9px !important;
   }
 }
+
+/* === Switches Ativo / Inativo (Acessos) e Ações de Exclusão Controlada === */
+.access-switch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.access-switch-chip small {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--subtle);
+}
+.access-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  flex-shrink: 0;
+}
+.access-switch:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.access-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--subtle) 32%, var(--line));
+  transition: background .18s ease, box-shadow .18s ease;
+}
+.access-switch-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .24);
+  transform: translateX(2px);
+  transition: transform .18s cubic-bezier(.16, 1, .3, 1);
+}
+.access-switch.is-on .access-switch-thumb {
+  transform: translateX(20px);
+}
+.access-switch.tone-teal.is-on .access-switch-track {
+  background: var(--teal);
+}
+.access-switch.tone-brand.is-on .access-switch-track {
+  background: var(--brand);
+}
+.access-switch.tone-danger.is-on .access-switch-track {
+  background: var(--danger);
+}
+.access-switch:focus-visible .access-switch-track {
+  box-shadow: var(--focus);
+}
+.access-switch-state {
+  min-width: 44px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.access-switch.tone-teal.is-on .access-switch-state {
+  color: var(--teal);
+}
+.access-switch.tone-brand.is-on .access-switch-state {
+  color: var(--brand-dark);
+}
+.access-switch.tone-danger.is-on .access-switch-state {
+  color: var(--danger);
+}
+.access-toggle-switch-row {
+  align-items: center !important;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: default;
+}
+.access-toggle-switch-row > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.danger-icon-btn {
+  color: var(--danger) !important;
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--line)) !important;
+}
+.danger-icon-btn:hover:not(:disabled) {
+  background: var(--danger-pale) !important;
+  border-color: var(--danger) !important;
+}
+.danger-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--danger) 32%, var(--line));
+  background: var(--white);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+  flex-shrink: 0;
+}
+.danger-ghost-btn:hover:not(:disabled) {
+  background: var(--danger-pale);
+  border-color: var(--danger);
+}
+.history-meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.history-meta > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .access-switch-chip {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+  .access-toggle-switch-row {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px;
+  }
+}

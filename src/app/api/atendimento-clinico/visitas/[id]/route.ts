@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
+import { hasPrivilegedAccess, requireClinicalAccess, requireDeletePermission } from '@/lib/profileAccess'
 import { hasScaleForPatientOnDate } from '@/lib/clinicalPatientEligibility'
 
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
@@ -91,5 +91,37 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     return NextResponse.json({ sucesso: true })
   } catch {
     return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível atualizar a visita' }, { status: 500 })
+  }
+}
+
+export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+  const denied = await requireDeletePermission(request)
+  if (denied) return denied
+  try {
+    await ensureAtendimentoClinicoTables()
+    const id = Number(params.id)
+    const userId = Number(request.headers.get('x-user-id'))
+    if (!Number.isInteger(id) || id < 1) {
+      return NextResponse.json({ sucesso: false, mensagem: 'Visita inválida.' }, { status: 400 })
+    }
+    const existing = await prisma.$queryRaw<Array<{ VisitaId: number; CodCli: number; Status: string; DataHora: Date }>>`
+      SELECT TOP 1 VisitaId, CodCli, Status, DataHora FROM AtendimentoClinicoVisita WHERE VisitaId = ${id}
+    `
+    const visit = existing[0]
+    if (!visit) return NextResponse.json({ sucesso: false, mensagem: 'Visita não encontrada.' }, { status: 404 })
+
+    await prisma.$transaction(async tx => {
+      await tx.$executeRaw`UPDATE AtendimentoClinicoEvolucao SET VisitaId = NULL WHERE VisitaId = ${id}`
+      await tx.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE VisitaId = ${id}`
+      await tx.$executeRaw`DELETE FROM AtendimentoClinicoVisita WHERE VisitaId = ${id}`
+      await tx.$executeRaw`
+        INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
+        VALUES (${userId}, N'VISITA_EXCLUIDA', N'VISITA', ${String(id)}, ${Number(visit.CodCli)}, ${`Visita #${id} (${visit.Status}) excluída permanentemente`})
+      `
+    })
+    return NextResponse.json({ sucesso: true, mensagem: 'Visita excluída com sucesso.' })
+  } catch (error) {
+    console.error('Falha ao excluir visita clínica', error)
+    return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível excluir a visita.' }, { status: 500 })
   }
 }

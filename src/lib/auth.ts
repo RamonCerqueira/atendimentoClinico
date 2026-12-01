@@ -8,6 +8,8 @@ export type ClinicalActor = {
   role: string
   perfil: string
   atendimentoClinico: boolean
+  podeExcluir?: boolean
+  isOtavio?: boolean
   equipe?: string | null
 }
 
@@ -42,6 +44,7 @@ export async function createClinicalToken(actor: ClinicalActor, maxAgeSeconds = 
     role: actor.role,
     perfil: actor.perfil,
     atendimentoClinico: actor.atendimentoClinico,
+    podeExcluir: Boolean(actor.podeExcluir || isOtavio(actor)),
     equipe: actor.equipe ?? null,
   })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
@@ -64,6 +67,8 @@ export async function getClinicalActor(request: NextRequest): Promise<ClinicalAc
       role: String(payload.role || 'USER'),
       perfil: String(payload.perfil || ''),
       atendimentoClinico: payload.atendimentoClinico === true,
+      podeExcluir: payload.podeExcluir === true || isOtavio({ id, nome: String(payload.nome || ''), email: String(payload.email || '') }),
+      isOtavio: isOtavio({ id, nome: String(payload.nome || ''), email: String(payload.email || '') }),
       equipe: payload.equipe ? String(payload.equipe) : null,
     }
     return canUseClinicalApp(actor) ? actor : null

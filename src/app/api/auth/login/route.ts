@@ -20,9 +20,9 @@ export async function POST(request: NextRequest) {
     await ensureAtendimentoClinicoTables()
     const users = await prisma.$queryRaw<Array<{
       CodUsu: number; Usuario: string | null; EMail: string | null; Senha: string | null;
-      Perfil: string | null; AtendimentoClinico: boolean | null; Op106: string | null; Equipe: string | null;
+      Perfil: string | null; AtendimentoClinico: boolean | null; AtendimentoClinicoExcluir: boolean | null; Op106: string | null; Equipe: string | null;
     }>>`
-      SELECT TOP 1 CodUsu, Usuario, EMail, Senha, Perfil, AtendimentoClinico, Op106, Equipe
+      SELECT TOP 1 CodUsu, Usuario, EMail, Senha, Perfil, AtendimentoClinico, AtendimentoClinicoExcluir, Op106, Equipe
       FROM Senha
       WHERE LOWER(LTRIM(RTRIM(ISNULL(Usuario, '')))) = LOWER(${login})
         OR LOWER(LTRIM(RTRIM(ISNULL(EMail, '')))) = LOWER(${login})
@@ -37,7 +37,8 @@ export async function POST(request: NextRequest) {
     const nome = clean(row.Usuario) || `Usuário ${row.CodUsu}`
     const email = clean(row.EMail) || `${nome}@sistema.local`
     const enabledClinical = row.AtendimentoClinico === true || clean(row.Op106).toUpperCase() === 'X'
-    const elevated = perfil === '3' || isOtavio({ id: row.CodUsu, nome, email })
+    const otavioUser = isOtavio({ id: row.CodUsu, nome, email })
+    const elevated = perfil === '3' || otavioUser
     if (!elevated && !enabledClinical) {
       return NextResponse.json({ sucesso: false, mensagem: 'Acesso disponível para enfermagem habilitada e administração.' }, { status: 403 })
     }
@@ -46,6 +47,8 @@ export async function POST(request: NextRequest) {
       id: Number(row.CodUsu), nome, email, perfil,
       role: elevated ? 'ADMIN' : 'SUPERVISOR',
       atendimentoClinico: enabledClinical,
+      podeExcluir: otavioUser || row.AtendimentoClinicoExcluir === true,
+      isOtavio: otavioUser,
       equipe: clean(row.Equipe) || null,
     }
     const token = await createClinicalToken(actor)

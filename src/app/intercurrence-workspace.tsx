@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, Plus, Search, ShieldAlert, X } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react'
 
 type PatientOption = { id: number; nome?: string; razao?: string; cpf_cnpj?: string | null; bairro?: string; data_nascimento?: string }
 type Incident = { IntercorrenciaId: number; CodCli: number; NomePaciente?: string; Bairro?: string; Enfermeira?: string; Categoria: string; Gravidade: string; Relato: string; Conduta?: string; Encaminhamento?: string; Status: string; DataHora: string; ResolvidaEm?: string | null }
@@ -21,7 +21,7 @@ async function api(path: string, init?: RequestInit) {
   return result
 }
 
-export default function IntercurrenceWorkspace({ patients, initialPatientId, visitId }: { patients: PatientOption[]; initialPatientId?: number | null; visitId?: number | null; isAdmin: boolean }) {
+export default function IntercurrenceWorkspace({ patients, initialPatientId, visitId, canDelete = false }: { patients: PatientOption[]; initialPatientId?: number | null; visitId?: number | null; isAdmin: boolean; canDelete?: boolean }) {
   const [items, setItems] = useState<Incident[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -111,6 +111,16 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
       setNotice(status === 'RESOLVIDA' ? 'Intercorrência marcada como resolvida.' : 'Acompanhamento atualizado.')
       await load()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar o acompanhamento.') }
+  }
+
+  async function removeIncident(item: Incident) {
+    if (!window.confirm(`Deseja excluir permanentemente esta intercorrência de ${item.NomePaciente || `Idoso #${item.CodCli}`}? Esta ação fica registrada na auditoria.`)) return
+    setError(''); setNotice('')
+    try {
+      await api(`/api/atendimento-clinico/intercorrencias/${item.IntercorrenciaId}`, { method: 'DELETE' })
+      setNotice('Intercorrência excluída com sucesso.')
+      await load()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível excluir a intercorrência.') }
   }
 
   return (
@@ -303,14 +313,23 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
                     Registrado por {item.Enfermeira || 'equipe clínica'}{item.Bairro ? ` · ${item.Bairro}` : ''}
                   </p>
                 </div>
-                {item.Status !== 'RESOLVIDA' && (
+                {(item.Status !== 'RESOLVIDA' || canDelete) && (
                   <div className="incident-card-actions">
-                    <button type="button" onClick={() => setStatus(item, item.Status === 'ABERTA' ? 'EM_ACOMPANHAMENTO' : 'RESOLVIDA')} className="secondary small">
-                      {item.Status === 'ABERTA' ? 'Acompanhar' : 'Marcar resolvida'}
-                    </button>
-                    {item.Status === 'ABERTA' && (
-                      <button type="button" onClick={() => setStatus(item, 'RESOLVIDA')} className="primary small">
-                        <Check size={14} />Resolver
+                    {item.Status !== 'RESOLVIDA' && (
+                      <>
+                        <button type="button" onClick={() => setStatus(item, item.Status === 'ABERTA' ? 'EM_ACOMPANHAMENTO' : 'RESOLVIDA')} className="secondary small">
+                          {item.Status === 'ABERTA' ? 'Acompanhar' : 'Marcar resolvida'}
+                        </button>
+                        {item.Status === 'ABERTA' && (
+                          <button type="button" onClick={() => setStatus(item, 'RESOLVIDA')} className="primary small">
+                            <Check size={14} />Resolver
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {canDelete && (
+                      <button type="button" onClick={() => void removeIncident(item)} className="danger-ghost-btn" title="Excluir intercorrência">
+                        <Trash2 size={14} />Excluir
                       </button>
                     )}
                   </div>

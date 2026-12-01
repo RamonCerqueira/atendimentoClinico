@@ -1,24 +1,25 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, KeyRound, Lock, RefreshCw, Search, ShieldCheck, UserCheck, UsersRound, X } from 'lucide-react'
+import { Check, KeyRound, Lock, RefreshCw, Search, ShieldCheck, Trash2, UserCheck, UsersRound, X } from 'lucide-react'
 
 type SegmentOption = { id: number; nome: string }
 type ProfessionalRow = {
   codCli: number; nome: string; cpf: string | null; email: string | null; telefone: string | null
   bairro: string | null; codSeg: number | null; segmento: string
   codUsu: number | null; usuario: string | null; emailAcesso: string | null; perfil: string | null
-  habilitada: boolean; temSenha: boolean
+  habilitada: boolean; podeExcluir: boolean; isOtavio: boolean; temSenha: boolean
 }
 type SystemUserRow = {
   codUsu: number; usuario: string; email: string | null; perfil: string | null
-  op106: string | null; habilitada: boolean; temSenha: boolean; codCli: number | null
+  op106: string | null; habilitada: boolean; podeExcluir: boolean; isOtavio: boolean
+  temSenha: boolean; codCli: number | null
 }
 type AccessSummary = { habilitadas: number; totalEnfermagem: number; totalUsuariosSenha: number }
 
 type ModalTarget =
-  | { mode: 'existing'; codUsu: number; codCli: number | null; nome: string; usuario: string; email: string; perfil: string | null; habilitada: boolean }
-  | { mode: 'create'; codCli: number; nome: string; usuario: string; email: string; habilitada: boolean }
+  | { mode: 'existing'; codUsu: number; codCli: number | null; nome: string; usuario: string; email: string; perfil: string | null; habilitada: boolean; podeExcluir: boolean; isOtavio: boolean }
+  | { mode: 'create'; codCli: number; nome: string; usuario: string; email: string; habilitada: boolean; podeExcluir: boolean }
 
 function suggestUsername(fullName: string) {
   const parts = fullName
@@ -35,6 +36,41 @@ function suggestUsername(fullName: string) {
   return (two.length <= 20 ? two : parts[0]!).slice(0, 20)
 }
 
+function StatusSwitch({
+  checked,
+  onChange,
+  disabled = false,
+  label,
+  tone = 'teal',
+  activeText = 'Ativo',
+  inactiveText = 'Inativo',
+}: {
+  checked: boolean
+  onChange: (next: boolean) => void
+  disabled?: boolean
+  label: string
+  tone?: 'teal' | 'danger' | 'brand'
+  activeText?: string
+  inactiveText?: string
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={`${label}: ${checked ? activeText : inactiveText}`}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`access-switch tone-${tone} ${checked ? 'is-on' : 'is-off'}`}
+    >
+      <span className="access-switch-track" aria-hidden="true">
+        <span className="access-switch-thumb" />
+      </span>
+      <span className="access-switch-state">{checked ? activeText : inactiveText}</span>
+    </button>
+  )
+}
+
 export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?: () => void } = {}) {
   const [tab, setTab] = useState<'profissionais' | 'usuarios'>('profissionais')
   const [segmento, setSegmento] = useState('10')
@@ -44,7 +80,9 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
   const [resumo, setResumo] = useState<AccessSummary>({ habilitadas: 0, totalEnfermagem: 0, totalUsuariosSenha: 0 })
   const [profissionais, setProfissionais] = useState<ProfessionalRow[]>([])
   const [usuarios, setUsuarios] = useState<SystemUserRow[]>([])
+  const [podeGerenciarExclusao, setPodeGerenciarExclusao] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [busyCodUsu, setBusyCodUsu] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -52,6 +90,7 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
   const [formUsuario, setFormUsuario] = useState('')
   const [formEmail, setFormEmail] = useState('')
   const [formHabilitada, setFormHabilitada] = useState(true)
+  const [formPodeExcluir, setFormPodeExcluir] = useState(false)
   const [changePassword, setChangePassword] = useState(false)
   const [formSenha, setFormSenha] = useState('')
   const [saving, setSaving] = useState(false)
@@ -68,6 +107,7 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
       setResumo(data.resumo || { habilitadas: 0, totalEnfermagem: 0, totalUsuariosSenha: 0 })
       setProfissionais(data.profissionais || [])
       setUsuarios(data.usuarios || [])
+      setPodeGerenciarExclusao(Boolean(data.podeGerenciarExclusao))
       setError('')
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Não foi possível carregar os acessos.')
@@ -92,11 +132,14 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
         usuario: row.usuario || `Usuário ${row.codUsu}`,
         email: row.emailAcesso || row.email || '',
         perfil: row.perfil,
-        habilitada: !row.habilitada ? true : row.habilitada,
+        habilitada: row.habilitada,
+        podeExcluir: row.podeExcluir,
+        isOtavio: row.isOtavio,
       })
       setFormUsuario(row.usuario || '')
       setFormEmail(row.emailAcesso || row.email || '')
       setFormHabilitada(row.habilitada ? true : true)
+      setFormPodeExcluir(row.podeExcluir)
       setChangePassword(false)
       setFormSenha('')
     } else {
@@ -108,10 +151,12 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
         usuario: suggested,
         email: (row.email || '').slice(0, 40),
         habilitada: true,
+        podeExcluir: false,
       })
       setFormUsuario(suggested)
       setFormEmail((row.email || '').slice(0, 40))
       setFormHabilitada(true)
+      setFormPodeExcluir(false)
       setChangePassword(true)
       setFormSenha('')
     }
@@ -128,21 +173,24 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
       email: u.email || '',
       perfil: u.perfil,
       habilitada: u.habilitada,
+      podeExcluir: u.podeExcluir,
+      isOtavio: u.isOtavio,
     })
     setFormUsuario(u.usuario)
     setFormEmail(u.email || '')
     setFormHabilitada(u.habilitada)
+    setFormPodeExcluir(u.podeExcluir)
     setChangePassword(false)
     setFormSenha('')
   }
 
-  async function quickToggleUser(u: SystemUserRow) {
-    setError(''); setNotice('')
+  async function quickUpdateAccess(codUsu: number, codCli: number | null, patch: { habilitada?: boolean; podeExcluir?: boolean }) {
+    setError(''); setNotice(''); setBusyCodUsu(codUsu)
     try {
       const response = await fetch('/api/atendimento-clinico/acessos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ codUsu: u.codUsu, codCli: u.codCli, habilitada: !u.habilitada }),
+        body: JSON.stringify({ codUsu, codCli, ...patch }),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.mensagem || 'Não foi possível atualizar o acesso.')
@@ -151,6 +199,8 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
       onAccessChanged?.()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Não foi possível atualizar o acesso.')
+    } finally {
+      setBusyCodUsu(null)
     }
   }
 
@@ -168,6 +218,7 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
             codUsu: modal.codUsu,
             codCli: modal.codCli,
             habilitada: formHabilitada,
+            ...(podeGerenciarExclusao ? { podeExcluir: modal.isOtavio ? true : formPodeExcluir } : {}),
             senha: changePassword ? formSenha : '',
           }
         : {
@@ -175,6 +226,7 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
             usuario: formUsuario.trim().slice(0, 20),
             email: formEmail.trim().slice(0, 40),
             habilitada: formHabilitada,
+            ...(podeGerenciarExclusao ? { podeExcluir: formPodeExcluir } : {}),
             senha: formSenha,
           }
       const response = await fetch('/api/atendimento-clinico/acessos', {
@@ -207,7 +259,7 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
         <div>
           <span className="eyebrow">CONTROLE DE ACESSOS · OP106</span>
           <h1>Acessos</h1>
-          <p>Habilite enfermeiras e profissionais para visitas clínicas com sincronização direta na tabela Senha.</p>
+          <p>Ative ou inative enfermeiras para visitas clínicas e gerencie permissões direto na tabela Senha.</p>
         </div>
         <button type="button" className="secondary" onClick={() => void load(segmento, busca)} disabled={loading}>
           <RefreshCw size={15} className={loading ? 'spin-icon' : ''} />Atualizar
@@ -287,9 +339,10 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
                     <div className="access-row-top">
                       <strong>{row.nome}</strong>
                       <span className={`pending-badge ${row.habilitada ? 'tone-teal' : row.codUsu ? 'tone-blue' : 'tone-amber'}`}>
-                        {row.habilitada ? 'Habilitada · Op106' : row.codUsu ? 'Possui login' : 'Sem login'}
+                        {row.habilitada ? 'Ativo · Op106' : row.codUsu ? 'Inativo · Possui login' : 'Sem login'}
                       </span>
                       <span className="pending-badge tone-brand">{row.segmento}</span>
+                      {row.podeExcluir && <span className="pending-badge tone-danger">Pode excluir</span>}
                     </div>
                     <p className="access-row-sub">
                       Código #{row.codCli}
@@ -300,8 +353,19 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
                     </p>
                   </div>
                   <div className="access-row-actions">
-                    <button type="button" className={row.habilitada ? 'secondary small' : 'primary small'} onClick={() => openProfessionalModal(row)}>
-                      <KeyRound size={14} />{row.codUsu ? 'Gerenciar acesso' : 'Habilitar acesso'}
+                    {row.codUsu && (
+                      <div className="access-switch-chip">
+                        <small>Visitas</small>
+                        <StatusSwitch
+                          checked={row.habilitada}
+                          disabled={busyCodUsu === row.codUsu}
+                          label={`Visitas clínicas de ${row.nome}`}
+                          onChange={next => void quickUpdateAccess(row.codUsu!, row.codCli, { habilitada: next })}
+                        />
+                      </div>
+                    )}
+                    <button type="button" className={row.codUsu ? 'secondary small' : 'primary small'} onClick={() => openProfessionalModal(row)}>
+                      <KeyRound size={14} />{row.codUsu ? 'Gerenciar' : 'Habilitar acesso'}
                     </button>
                   </div>
                 </article>
@@ -337,9 +401,14 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
                   <div className="access-row-top">
                     <strong>{u.usuario}</strong>
                     <span className={`pending-badge ${u.habilitada ? 'tone-teal' : 'tone-amber'}`}>
-                      {u.habilitada ? 'Habilitada · Op106 = X' : 'Não habilitada'}
+                      {u.habilitada ? 'Ativo · Op106 = X' : 'Inativo'}
                     </span>
                     {u.perfil && <span className="pending-badge tone-blue">Perfil {u.perfil}</span>}
+                    {u.podeExcluir && (
+                      <span className="pending-badge tone-danger">
+                        <Trash2 size={11} style={{ marginRight: 4 }} />{u.isOtavio ? 'Exclusão Master' : 'Pode excluir'}
+                      </span>
+                    )}
                   </div>
                   <p className="access-row-sub">
                     CodUsu #{u.codUsu}
@@ -348,9 +417,27 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
                   </p>
                 </div>
                 <div className="access-row-actions">
-                  <button type="button" className={u.habilitada ? 'secondary small' : 'primary small'} onClick={() => void quickToggleUser(u)}>
-                    {u.habilitada ? 'Revogar visitas' : 'Habilitar visitas'}
-                  </button>
+                  <div className="access-switch-chip">
+                    <small>Visitas</small>
+                    <StatusSwitch
+                      checked={u.habilitada}
+                      disabled={busyCodUsu === u.codUsu}
+                      label={`Visitas clínicas de ${u.usuario}`}
+                      onChange={next => void quickUpdateAccess(u.codUsu, u.codCli, { habilitada: next })}
+                    />
+                  </div>
+                  {podeGerenciarExclusao && (
+                    <div className="access-switch-chip">
+                      <small>Excluir</small>
+                      <StatusSwitch
+                        checked={u.podeExcluir}
+                        disabled={u.isOtavio || busyCodUsu === u.codUsu}
+                        tone="danger"
+                        label={`Permissão de excluir registros para ${u.usuario}`}
+                        onChange={next => void quickUpdateAccess(u.codUsu, u.codCli, { podeExcluir: next })}
+                      />
+                    </div>
+                  )}
                   <button type="button" className="secondary small" onClick={() => openUserModal(u)}>
                     <Lock size={14} />Senha / Opções
                   </button>
@@ -368,7 +455,7 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
               <div>
                 <span className="eyebrow">{modal.mode === 'create' ? 'NOVO ACESSO EM SENHA' : 'GERENCIAR ACESSO EXISTENTE'}</span>
                 <h2 id="access-modal-title">{modal.nome}</h2>
-                <p>{modal.mode === 'create' ? 'Cria login compatível com todos os módulos e marca Op106 = X.' : `Mantém o perfil original${modal.perfil ? ` (Perfil ${modal.perfil})` : ''} e as permissões dos demais módulos.`}</p>
+                <p>{modal.mode === 'create' ? 'Cria login compatível com todos os módulos e controla acesso via Op106.' : `Mantém o perfil original${modal.perfil ? ` (Perfil ${modal.perfil})` : ''} e as permissões dos demais módulos.`}</p>
               </div>
               <button type="button" className="icon-button" onClick={() => setModal(null)} aria-label="Fechar"><X size={18} /></button>
             </div>
@@ -392,22 +479,47 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
                 </div>
               )}
 
-              <label className="access-toggle-row">
-                <input type="checkbox" checked={formHabilitada} onChange={e => setFormHabilitada(e.target.checked)} />
-                <span>
-                  <strong>Habilitada para visitas clínicas (Op106 = X)</strong>
-                  <small>Reflete imediatamente em todos os módulos conectados ao banco único.</small>
-                </span>
-              </label>
+              <div className="access-toggle-row access-toggle-switch-row">
+                <div>
+                  <strong>Acesso às visitas clínicas (Op106 = X)</strong>
+                  <small>Define se esta profissional está ativa ou inativa para acessar e receber visitas em todos os módulos.</small>
+                </div>
+                <StatusSwitch
+                  checked={formHabilitada}
+                  label="Acesso às visitas clínicas"
+                  onChange={setFormHabilitada}
+                />
+              </div>
+
+              {podeGerenciarExclusao && (
+                <div className="access-toggle-row access-toggle-switch-row">
+                  <div>
+                    <strong>Permitir excluir registros clínicos</strong>
+                    <small>{modal.mode === 'existing' && modal.isOtavio ? 'Otávio possui permissão permanente para excluir registros.' : 'Autoriza excluir visitas, evoluções clínicas e intercorrências (liberado apenas por Otávio).'}</small>
+                  </div>
+                  <StatusSwitch
+                    checked={modal.mode === 'existing' && modal.isOtavio ? true : formPodeExcluir}
+                    disabled={modal.mode === 'existing' && modal.isOtavio}
+                    tone="danger"
+                    label="Permitir excluir registros clínicos"
+                    onChange={setFormPodeExcluir}
+                  />
+                </div>
+              )}
 
               {modal.mode === 'existing' && (
-                <label className="access-toggle-row">
-                  <input type="checkbox" checked={changePassword} onChange={e => { setChangePassword(e.target.checked); if (!e.target.checked) setFormSenha('') }} />
-                  <span>
-                    <strong>Alterar senha de acesso (4 dígitos numéricos)</strong>
-                    <small>Desmarcado: mantém exatamente a mesma senha já utilizada nos outros módulos.</small>
-                  </span>
-                </label>
+                <div className="access-toggle-row access-toggle-switch-row">
+                  <div>
+                    <strong>Redefinir senha de acesso (4 dígitos)</strong>
+                    <small>Inativo: mantém exatamente a mesma senha já utilizada nos outros módulos.</small>
+                  </div>
+                  <StatusSwitch
+                    checked={changePassword}
+                    tone="brand"
+                    label="Redefinir senha de acesso"
+                    onChange={next => { setChangePassword(next); if (!next) setFormSenha('') }}
+                  />
+                </div>
               )}
 
               {(modal.mode === 'create' || changePassword) && (
@@ -430,7 +542,7 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
               <div className="modal-footer">
                 <button type="button" className="secondary" onClick={() => setModal(null)}>Cancelar</button>
                 <button type="submit" className="primary" disabled={saving}>
-                  <Check size={16} />{saving ? 'Salvando…' : modal.mode === 'create' ? 'Criar e habilitar acesso' : 'Salvar alterações'}
+                  <Check size={16} />{saving ? 'Salvando…' : modal.mode === 'create' ? 'Criar e salvar acesso' : 'Salvar alterações'}
                 </button>
               </div>
             </form>

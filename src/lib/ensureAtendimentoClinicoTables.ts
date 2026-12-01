@@ -113,6 +113,7 @@ export async function ensureAtendimentoClinicoTables() {
     await prisma.$executeRawUnsafe(`
       IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'Equipe' AND Object_ID=Object_ID(N'Senha')) ALTER TABLE Senha ADD Equipe VARCHAR(100) NULL;
       IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'AtendimentoClinico' AND Object_ID=Object_ID(N'Senha')) ALTER TABLE Senha ADD AtendimentoClinico BIT NOT NULL CONSTRAINT DF_Senha_AtendimentoClinico DEFAULT 0;
+      IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'AtendimentoClinicoExcluir' AND Object_ID=Object_ID(N'Senha')) ALTER TABLE Senha ADD AtendimentoClinicoExcluir BIT NOT NULL CONSTRAINT DF_Senha_AtendimentoClinicoExcluir DEFAULT 0;
       IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'Supervisor' AND Object_ID=Object_ID(N'Senha')) ALTER TABLE Senha ADD Supervisor VARCHAR(1) NULL;
     `)
     ready = true

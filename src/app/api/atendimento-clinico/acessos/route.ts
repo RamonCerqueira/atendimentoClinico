@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@/generated/client'
+import { isOtavio } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
+import { hasPrivilegedAccess, isOtavioRequest, requireClinicalAccess } from '@/lib/profileAccess'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -38,9 +39,10 @@ export async function GET(request: NextRequest) {
 
     const usuariosRaw = await prisma.$queryRaw<Array<{
       CodUsu: number; Usuario: string | null; EMail: string | null; Perfil: string | null
-      Op106: string | null; AtendimentoClinico: boolean | null; TemSenha: number; CodCliVinculado: number | null
+      Op106: string | null; AtendimentoClinico: boolean | null; AtendimentoClinicoExcluir: boolean | null
+      TemSenha: number; CodCliVinculado: number | null
     }>>`
-      SELECT s.CodUsu, s.Usuario, s.EMail, s.Perfil, s.Op106, s.AtendimentoClinico,
+      SELECT s.CodUsu, s.Usuario, s.EMail, s.Perfil, s.Op106, s.AtendimentoClinico, s.AtendimentoClinicoExcluir,
         CASE WHEN LEN(LTRIM(RTRIM(ISNULL(s.Senha, '')))) > 0 THEN 1 ELSE 0 END AS TemSenha,
         v.CodCli AS CodCliVinculado
       FROM dbo.Senha s
@@ -69,7 +71,7 @@ export async function GET(request: NextRequest) {
       CodCli: number; Nome: string | null; CPF: string | null; EMail: string | null
       Telefone: string | null; Bairro: string | null; CodSeg: number | null; Segmento: string | null
       CodUsu: number | null; Usuario: string | null; EmailAcesso: string | null; Perfil: string | null
-      Op106: string | null; AtendimentoClinico: boolean | null; TemSenha: number | null
+      Op106: string | null; AtendimentoClinico: boolean | null; AtendimentoClinicoExcluir: boolean | null; TemSenha: number | null
     }>>(Prisma.sql`
       SELECT TOP 60
         c.CodCli,
@@ -86,11 +88,12 @@ export async function GET(request: NextRequest) {
         u.Perfil,
         u.Op106,
         u.AtendimentoClinico,
+        u.AtendimentoClinicoExcluir,
         u.TemSenha
       FROM CLIENTEs c
       LEFT JOIN Segmento seg ON seg.CodSeg = c.CodSeg
       OUTER APPLY (
-        SELECT TOP 1 s.CodUsu, s.Usuario, s.EMail, s.Perfil, s.Op106, s.AtendimentoClinico,
+        SELECT TOP 1 s.CodUsu, s.Usuario, s.EMail, s.Perfil, s.Op106, s.AtendimentoClinico, s.AtendimentoClinicoExcluir,
           CASE WHEN LEN(LTRIM(RTRIM(ISNULL(s.Senha, '')))) > 0 THEN 1 ELSE 0 END AS TemSenha
         FROM dbo.Senha s
         LEFT JOIN AtendimentoClinicoAcessoVinculo v ON v.CodUsu = s.CodUsu
@@ -115,13 +118,18 @@ export async function GET(request: NextRequest) {
 
     const usuarios = usuariosRaw.map(u => {
       const habilitada = clean(u.Op106, 5).toUpperCase() === 'X' || u.AtendimentoClinico === true
+      const usuarioNome = clean(u.Usuario, 40) || `Usuário ${u.CodUsu}`
+      const email = clean(u.EMail, 80) || null
+      const master = isOtavio({ id: Number(u.CodUsu), nome: usuarioNome, email: email || '' })
       return {
         codUsu: Number(u.CodUsu),
-        usuario: clean(u.Usuario, 40) || `Usuário ${u.CodUsu}`,
-        email: clean(u.EMail, 80) || null,
+        usuario: usuarioNome,
+        email,
         perfil: clean(u.Perfil, 20) || null,
         op106: clean(u.Op106, 5).toUpperCase() === 'X' ? 'X' : null,
         habilitada,
+        podeExcluir: master || u.AtendimentoClinicoExcluir === true,
+        isOtavio: master,
         temSenha: Number(u.TemSenha) === 1,
         codCli: u.CodCliVinculado ? Number(u.CodCliVinculado) : null,
       }
@@ -129,6 +137,9 @@ export async function GET(request: NextRequest) {
 
     const profissionais = profissionaisRaw.map(p => {
       const habilitada = clean(p.Op106, 5).toUpperCase() === 'X' || p.AtendimentoClinico === true
+      const usuarioNome = clean(p.Usuario, 40) || null
+      const emailAcesso = clean(p.EmailAcesso, 80) || null
+      const master = p.CodUsu != null && isOtavio({ id: Number(p.CodUsu), nome: usuarioNome || '', email: emailAcesso || '' })
       return {
         codCli: Number(p.CodCli),
         nome: clean(p.Nome, 120) || `Profissional #${p.CodCli}`,
@@ -139,10 +150,12 @@ export async function GET(request: NextRequest) {
         codSeg: p.CodSeg == null ? null : Number(p.CodSeg),
         segmento: clean(p.Segmento, 60) || 'Sem segmento',
         codUsu: p.CodUsu == null ? null : Number(p.CodUsu),
-        usuario: clean(p.Usuario, 40) || null,
-        emailAcesso: clean(p.EmailAcesso, 80) || null,
+        usuario: usuarioNome,
+        emailAcesso,
         perfil: clean(p.Perfil, 20) || null,
         habilitada,
+        podeExcluir: master || p.AtendimentoClinicoExcluir === true,
+        isOtavio: master,
         temSenha: Number(p.TemSenha) === 1,
       }
     })
@@ -150,6 +163,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       sucesso: true,
       campoOp: 'Op106',
+      podeGerenciarExclusao: isOtavioRequest(request),
       segmentos: segmentos.map(s => ({ id: Number(s.CodSeg), nome: clean(s.Segmento, 60) })),
       resumo: {
         habilitadas: usuarios.filter(u => u.habilitada).length,
@@ -175,12 +189,20 @@ export async function POST(request: NextRequest) {
   try {
     await ensureAtendimentoClinicoTables()
     const actorId = Number(request.headers.get('x-user-id'))
+    const actorIsOtavio = isOtavioRequest(request)
     const body = await request.json()
     const codUsuInput = body.codUsu != null && body.codUsu !== '' ? Number(body.codUsu) : null
     const codCliInput = body.codCli != null && body.codCli !== '' ? Number(body.codCli) : null
-    const habilitada = Boolean(body.habilitada)
+    const hasHabilitadaChange = typeof body.habilitada === 'boolean'
+    const habilitada = hasHabilitadaChange ? Boolean(body.habilitada) : true
+    const hasDeleteChange = typeof body.podeExcluir === 'boolean'
+    const podeExcluirInput = hasDeleteChange ? Boolean(body.podeExcluir) : false
     const rawPassword = clean(body.senha || '', 10)
     const hasPasswordChange = rawPassword.length > 0
+
+    if (hasDeleteChange && !actorIsOtavio) {
+      return NextResponse.json({ sucesso: false, mensagem: 'Apenas Otávio pode liberar ou revogar a permissão de exclusão de registros.' }, { status: 403 })
+    }
 
     if (hasPasswordChange && !/^\d{4}$/.test(rawPassword)) {
       return NextResponse.json({ sucesso: false, mensagem: 'A senha deve conter exatamente 4 dígitos numéricos (ex.: 1234).' }, { status: 400 })
@@ -188,27 +210,40 @@ export async function POST(request: NextRequest) {
 
     const opValue = habilitada ? 'X' : null
     const bitValue = habilitada ? 1 : 0
+    const deleteBitValue = actorIsOtavio && podeExcluirInput ? 1 : 0
 
     // Fluxo 1: Atualizar usuário já existente na tabela Senha (preservando Perfil original!)
     if (codUsuInput !== null && Number.isInteger(codUsuInput) && codUsuInput > 0) {
-      const existing = await prisma.$queryRaw<Array<{ CodUsu: number; Usuario: string | null; Perfil: string | null }>>`
-        SELECT TOP 1 CodUsu, Usuario, Perfil FROM dbo.Senha WHERE CodUsu = ${codUsuInput}
+      const existing = await prisma.$queryRaw<Array<{ CodUsu: number; Usuario: string | null; EMail: string | null; Perfil: string | null; Op106: string | null; AtendimentoClinico: boolean | null; AtendimentoClinicoExcluir: boolean | null }>>`
+        SELECT TOP 1 CodUsu, Usuario, EMail, Perfil, Op106, AtendimentoClinico, AtendimentoClinicoExcluir FROM dbo.Senha WHERE CodUsu = ${codUsuInput}
       `
       if (!existing.length) {
         return NextResponse.json({ sucesso: false, mensagem: 'Usuário não encontrado na tabela Senha.' }, { status: 404 })
       }
+      const targetRow = existing[0]!
+      const targetIsOtavio = isOtavio({ id: Number(targetRow.CodUsu), nome: clean(targetRow.Usuario, 40), email: clean(targetRow.EMail, 80) })
+      const finalHabilitada = hasHabilitadaChange
+        ? habilitada
+        : (clean(targetRow.Op106, 5).toUpperCase() === 'X' || targetRow.AtendimentoClinico === true)
+      const finalOpValue = finalHabilitada ? 'X' : null
+      const finalBitValue = finalHabilitada ? 1 : 0
+      const finalDeleteBit = targetIsOtavio
+        ? 1
+        : hasDeleteChange && actorIsOtavio
+          ? deleteBitValue
+          : (targetRow.AtendimentoClinicoExcluir === true ? 1 : 0)
 
       await prisma.$transaction(async tx => {
         if (hasPasswordChange) {
           await tx.$executeRaw`
             UPDATE dbo.Senha
-            SET Op106 = ${opValue}, AtendimentoClinico = ${bitValue}, Senha = ${rawPassword}
+            SET Op106 = ${finalOpValue}, AtendimentoClinico = ${finalBitValue}, AtendimentoClinicoExcluir = ${finalDeleteBit}, Senha = ${rawPassword}
             WHERE CodUsu = ${codUsuInput}
           `
         } else {
           await tx.$executeRaw`
             UPDATE dbo.Senha
-            SET Op106 = ${opValue}, AtendimentoClinico = ${bitValue}
+            SET Op106 = ${finalOpValue}, AtendimentoClinico = ${finalBitValue}, AtendimentoClinicoExcluir = ${finalDeleteBit}
             WHERE CodUsu = ${codUsuInput}
           `
         }
@@ -222,20 +257,28 @@ export async function POST(request: NextRequest) {
           `
         }
 
-        const detalhes = `${habilitada ? 'Habilitado' : 'Revogado'} via Op106${hasPasswordChange ? ' + senha de 4 dígitos redefinida' : ' (senha original mantida)'}`
+        const parts = [
+          hasHabilitadaChange ? `${finalHabilitada ? 'Visitas Ativo' : 'Visitas Inativo'} (Op106)` : null,
+          hasDeleteChange ? `Exclusão ${finalDeleteBit === 1 ? 'Ativa' : 'Inativa'}` : null,
+          hasPasswordChange ? 'senha de 4 dígitos redefinida' : null,
+        ].filter(Boolean)
+        const detalhes = parts.length ? parts.join(' · ') : 'Configuração de acesso atualizada'
         await tx.$executeRaw`
           INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
-          VALUES (${actorId}, ${habilitada ? 'ACESSO_HABILITADO' : 'ACESSO_REVOGADO'}, N'ACESSO', ${String(codUsuInput)}, ${codCliInput}, ${detalhes})
+          VALUES (${actorId}, ${finalHabilitada ? 'ACESSO_HABILITADO' : 'ACESSO_REVOGADO'}, N'ACESSO', ${String(codUsuInput)}, ${codCliInput}, ${detalhes})
         `
       })
 
       return NextResponse.json({
         sucesso: true,
         codUsu: codUsuInput,
-        habilitada,
-        mensagem: habilitada
-          ? `Acesso clínico habilitado (Op106 = X)${hasPasswordChange ? ' com nova senha de 4 dígitos.' : ', mantendo o perfil e a senha originais.'}`
-          : 'Acesso clínico desabilitado para este usuário.',
+        habilitada: finalHabilitada,
+        podeExcluir: finalDeleteBit === 1,
+        mensagem: hasDeleteChange && !hasHabilitadaChange
+          ? (finalDeleteBit === 1 ? 'Permissão de exclusão ativada para este usuário.' : 'Permissão de exclusão desativada para este usuário.')
+          : finalHabilitada
+            ? `Acesso clínico ativo (Op106 = X)${hasPasswordChange ? ' com nova senha de 4 dígitos.' : ', mantendo o perfil e a senha originais.'}`
+            : 'Acesso clínico inativado para este usuário.',
       })
     }
 
@@ -284,8 +327,8 @@ export async function POST(request: NextRequest) {
       const nextCodUsu = Number(maxRows[0]?.NextId || 1)
 
       await tx.$executeRaw`
-        INSERT INTO dbo.Senha (CodUsu, Usuario, Senha, EMail, Perfil, Op106, AtendimentoClinico, Data)
-        VALUES (${nextCodUsu}, ${usuario}, ${rawPassword}, ${email}, '6', ${opValue}, ${bitValue}, GETDATE())
+        INSERT INTO dbo.Senha (CodUsu, Usuario, Senha, EMail, Perfil, Op106, AtendimentoClinico, AtendimentoClinicoExcluir, Data)
+        VALUES (${nextCodUsu}, ${usuario}, ${rawPassword}, ${email}, '6', ${opValue}, ${bitValue}, ${deleteBitValue}, GETDATE())
       `
       await tx.$executeRaw`
         INSERT INTO AtendimentoClinicoAcessoVinculo (CodUsu, CodCli)
@@ -293,7 +336,7 @@ export async function POST(request: NextRequest) {
       `
       await tx.$executeRaw`
         INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
-        VALUES (${actorId}, N'ACESSO_CRIADO', N'ACESSO', ${String(nextCodUsu)}, ${codCliInput}, ${`Usuário ${usuario} criado e habilitado via Op106 = X`})
+        VALUES (${actorId}, N'ACESSO_CRIADO', N'ACESSO', ${String(nextCodUsu)}, ${codCliInput}, ${`Usuário ${usuario} criado · Visitas ${habilitada ? 'Ativo' : 'Inativo'}${deleteBitValue === 1 ? ' · Exclusão Ativa' : ''}`})
       `
       return { codUsu: nextCodUsu }
     }, { isolationLevel: 'Serializable' })

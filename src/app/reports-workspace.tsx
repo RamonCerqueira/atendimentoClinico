@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, CalendarDays, Clock3, Download, HeartHandshake, Printer, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Star, UsersRound } from 'lucide-react'
+import { Activity, AlertTriangle, Ban, CalendarDays, Clock3, Download, HeartHandshake, Printer, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Star, UsersRound } from 'lucide-react'
 import AuditWorkspace from './audit-workspace'
+import { getEffectiveVisitStatus, getVisitStatusLabel } from '@/lib/visitScheduleRules'
 
 type ReportVisit = {
   VisitaId: number; CodCli: number; NomePaciente?: string; Idade?: number | null; Regiao?: string | null
-  EnfermeiraCodUsu?: number; Enfermeira?: string; DataHora: string; Status: string; Satisfacao?: string | null; EscalaId?: string | null
+  EnfermeiraCodUsu?: number; Enfermeira?: string; DataHora: string; Status: string; StatusEfetivo?: string; StatusLabel?: string; MotivoStatus?: string | null; Satisfacao?: string | null; EscalaId?: string | null
   SatisfacaoMonitoramentoComunicacao?: number | null; SatisfacaoSuporteEnfermagem?: number | null
   SatisfacaoCuidadoresDia?: number | null; SatisfacaoCuidadoresNoite?: number | null
   SatisfacaoMonitoramentoSemana?: number | null; SatisfacaoMonitoramentoFimSemana?: number | null
@@ -15,12 +16,17 @@ type ReportVisit = {
 type ReportData = {
   visitas: ReportVisit[]
   enfermeiras: { id: number; nome: string }[]
-  aderencia?: { mes: string; enfermeiraId: number; enfermeira: string; escalaId: string; previstas: number; realizadas: number; percentual: number }[]
+  aderencia?: { mes: string; enfermeiraId: number; enfermeira: string; escalaId: string; previstas: number; realizadas: number; naoRealizadas?: number; emAberto?: number; percentual: number }[]
   alertasSatisfacao?: { VisitaId: number; CodCli: number; NomePaciente?: string; Enfermeira?: string; DataHora: string; menorNota: number }[]
-  resumo: { total: number; realizadas: number; pendentes: number; comSatisfacao: number; taxaRespostaSatisfacao?: number | null; tendenciaMensal?: { mes: string; visitas: number; respostas: number; media: number | null }[]; mediaGeralSatisfacao?: number | null; mediasSatisfacao: Record<string, number | null>; quantidadeAvaliacoes?: Record<string, number> }
+  resumo: {
+    total: number; realizadas: number; pendentes: number; foraDoHorario?: number; naoRealizadas?: number; naoRealizadasTotal?: number; canceladas?: number; taxaRealizacao?: number | null
+    comSatisfacao: number; taxaRespostaSatisfacao?: number | null
+    tendenciaMensal?: { mes: string; visitas: number; respostas: number; media: number | null }[]
+    mediaGeralSatisfacao?: number | null; mediasSatisfacao: Record<string, number | null>; quantidadeAvaliacoes?: Record<string, number>
+  }
 }
 
-const blank: ReportData = { visitas: [], enfermeiras: [], aderencia: [], alertasSatisfacao: [], resumo: { total: 0, realizadas: 0, pendentes: 0, comSatisfacao: 0, mediasSatisfacao: {} } }
+const blank: ReportData = { visitas: [], enfermeiras: [], aderencia: [], alertasSatisfacao: [], resumo: { total: 0, realizadas: 0, pendentes: 0, foraDoHorario: 0, naoRealizadas: 0, naoRealizadasTotal: 0, canceladas: 0, taxaRealizacao: null, comSatisfacao: 0, mediasSatisfacao: {} } }
 const ratings = [
   ['SatisfacaoMonitoramentoComunicacao', 'Monitoramento & Comunicação'],
   ['SatisfacaoSuporteEnfermagem', 'Suporte da Enfermagem'],
@@ -107,7 +113,7 @@ export default function ReportsWorkspace() {
   const feedbacks = data.visitas.filter(visit => [...ratings, ...legacyRatings].some(([field]) => Number(visit[field]) > 0) || String(visit.Satisfacao || '').trim())
   const periodLabel = period === 'anual' ? String(year) : period === 'trimestral' ? `${quarter}º trimestre de ${year}` : `${new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(new Date(year, month - 1, 1))} de ${year}`
   const exportVisitsCsv = () => {
-    const headers = ['Data', 'Horário', 'Idoso', 'Código', 'Idade', 'Região', 'Escala', 'Enfermeira', 'Status', 'Comentário']
+    const headers = ['Data', 'Horário', 'Idoso', 'Código', 'Idade', 'Região', 'Escala', 'Enfermeira', 'Status', 'Motivo', 'Comentário']
     const lines = data.visitas.map(visit => [
       new Date(visit.DataHora).toLocaleDateString('pt-BR'),
       new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
@@ -117,7 +123,8 @@ export default function ReportsWorkspace() {
       visit.Regiao || '',
       visit.EscalaId || '',
       visit.Enfermeira || '',
-      statusNames[visit.Status] || visit.Status,
+      visit.StatusLabel || getVisitStatusLabel(visit.Status, visit.DataHora),
+      visit.MotivoStatus || '',
       visit.Satisfacao || '',
     ])
     const csv = [headers, ...lines].map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(';')).join('\r\n')
@@ -178,22 +185,23 @@ export default function ReportsWorkspace() {
         </div>
         {moreFiltersOpen && <div className="report-filter-grid report-filter-extra">
           <label className="input-field"><span>Bairro</span><div className="report-search"><Search size={15} /><input value={filters.bairro} onChange={e => setFilters({ ...filters, bairro: e.target.value })} placeholder="Ex.: Pituba, Barra" /></div></label>
-          <label className="input-field"><span>Status</span><div className="select-wrap"><select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">Todos os status</option><option value="PENDENTE">Pendente</option><option value="CONFIRMADA">Confirmada</option><option value="EM_ATENDIMENTO">Em atendimento</option><option value="REALIZADA">Realizada</option><option value="NAO_REALIZADA">Não realizada</option><option value="CANCELADA">Cancelada</option></select></div></label>
+          <label className="input-field"><span>Status</span><div className="select-wrap"><select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">Todos os status</option><option value="NAO_REALIZADA_OU_VENCIDA">Não realizadas / Fora do horário</option><option value="VENCIDA">Fora do horário (vencidas)</option><option value="NAO_REALIZADA">Não realizada</option><option value="PENDENTE">Pendente (no prazo)</option><option value="CONFIRMADA">Confirmada (no prazo)</option><option value="EM_ATENDIMENTO">Em atendimento (no prazo)</option><option value="REALIZADA">Realizada</option><option value="CANCELADA">Cancelada</option></select></div></label>
           <label className="input-field"><span>Região</span><div className="select-wrap"><select value={filters.regiao} onChange={e => setFilters({ ...filters, regiao: e.target.value })}><option value="">Todas as regiões</option><option value="SALVADOR">Salvador</option><option value="LAURO DE FREITAS">Lauro de Freitas</option></select></div></label>
           <label className="input-field"><span>Idade mínima</span><input type="number" min="0" max="125" value={filters.idadeMin} onChange={e => setFilters({ ...filters, idadeMin: e.target.value })} placeholder="Qualquer" /></label>
           <label className="input-field"><span>Idade máxima</span><input type="number" min="0" max="125" value={filters.idadeMax} onChange={e => setFilters({ ...filters, idadeMax: e.target.value })} placeholder="Qualquer" /></label>
         </div>}
       </section>
 
-      <div className="report-stats">
+      <div className="report-stats cols-5">
         <article className="report-stat"><span className="report-stat-icon lavender"><CalendarDays size={18} /></span><div><small>ATENDIMENTOS</small><strong>{data.resumo.total}</strong></div></article>
-        <article className="report-stat"><span className="report-stat-icon mint"><HeartHandshake size={18} /></span><div><small>REALIZADOS</small><strong>{data.resumo.realizadas}</strong></div></article>
-        <article className="report-stat"><span className="report-stat-icon peach"><Clock3 size={18} /></span><div><small>EM ABERTO</small><strong>{data.resumo.pendentes}</strong></div></article>
-        <article className="report-stat"><span className="report-stat-icon rose"><Star size={18} /></span><div><small>COM SATISFAÇÃO</small><strong>{data.resumo.comSatisfacao}</strong></div></article>
+        <article className="report-stat"><span className="report-stat-icon mint"><HeartHandshake size={18} /></span><div><small>REALIZADOS</small><strong>{data.resumo.realizadas}{data.resumo.taxaRealizacao !== null && data.resumo.taxaRealizacao !== undefined && <small className="score-scale"> ({data.resumo.taxaRealizacao}%)</small>}</strong></div></article>
+        <article className="report-stat"><span className="report-stat-icon peach"><Clock3 size={18} /></span><div><small>NO PRAZO</small><strong>{data.resumo.pendentes}</strong></div></article>
+        <article className={`report-stat ${(data.resumo.naoRealizadasTotal || 0) > 0 ? 'is-alert' : ''}`}><span className="report-stat-icon danger"><AlertTriangle size={18} /></span><div><small>NÃO REALIZ. / ATRASO</small><strong>{data.resumo.naoRealizadasTotal || 0}</strong>{(data.resumo.naoRealizadasTotal || 0) > 0 && <span className="report-stat-sub">{data.resumo.naoRealizadas || 0} não real. · {data.resumo.foraDoHorario || 0} venc.</span>}</div></article>
+        <article className="report-stat"><span className="report-stat-icon rose"><Ban size={18} /></span><div><small>CANCELADOS</small><strong>{data.resumo.canceladas || 0}</strong></div></article>
       </div>
     </>}
 
-    {section === 'aderencia' && <section className="panel report-table-panel adherence-panel"><div className="report-section-heading"><div><h2>Aderência das visitas por enfermeira e escala</h2><p>Realizadas sobre visitas agendadas no recorte de datas aplicado. Canceladas ficam fora do cálculo.</p></div><span className="report-count"><Activity size={14} />{data.aderencia?.length || 0} grupos mensais</span></div><div className="report-table-scroll"><table className="report-table"><thead><tr><th>Mês</th><th>Enfermeira</th><th>Escala</th><th>Previstas</th><th>Realizadas</th><th>Aderência</th></tr></thead><tbody>{(data.aderencia || []).map((item, index) => <tr key={`${item.mes}-${item.enfermeiraId}-${item.escalaId}-${index}`}><td>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${item.mes}-01T12:00:00`))}</td><td>{item.enfermeira}</td><td>{item.escalaId === 'Sem escala identificada' ? 'Sem escala identificada' : `#${item.escalaId}`}</td><td>{item.previstas}</td><td>{item.realizadas}</td><td><strong className="adherence-rate">{item.percentual}%</strong></td></tr>)}{!loading && !(data.aderencia || []).length && <tr><td colSpan={6} className="report-no-results">Não há visitas previstas no recorte selecionado.</td></tr>}</tbody></table></div></section>}
+    {section === 'aderencia' && <section className="panel report-table-panel adherence-panel"><div className="report-section-heading"><div><h2>Aderência das visitas por enfermeira e escala</h2><p>Realizadas sobre visitas previstas no recorte aplicado (inclui não realizadas e fora do horário; canceladas ficam fora).</p></div><span className="report-count"><Activity size={14} />{data.aderencia?.length || 0} grupos mensais</span></div><div className="report-table-scroll"><table className="report-table"><thead><tr><th>Mês</th><th>Enfermeira</th><th>Escala</th><th>Previstas</th><th>Realizadas</th><th>Não realiz. / Atraso</th><th>Aderência</th></tr></thead><tbody>{(data.aderencia || []).map((item, index) => <tr key={`${item.mes}-${item.enfermeiraId}-${item.escalaId}-${index}`}><td>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${item.mes}-01T12:00:00`))}</td><td>{item.enfermeira}</td><td>{item.escalaId === 'Sem escala identificada' ? 'Sem escala identificada' : `#${item.escalaId}`}</td><td>{item.previstas}</td><td>{item.realizadas}</td><td><span className={(item.naoRealizadas || 0) > 0 ? 'adherence-missed' : ''}>{item.naoRealizadas || 0}</span></td><td><strong className="adherence-rate">{item.percentual}%</strong></td></tr>)}{!loading && !(data.aderencia || []).length && <tr><td colSpan={7} className="report-no-results">Não há visitas previstas no recorte selecionado.</td></tr>}</tbody></table></div></section>}
 
     {section === 'atendimentos' && <section className="panel report-table-panel"><div className="report-section-heading"><div><h2>Visitas encontradas</h2><p>{data.visitas.length} registros com os filtros selecionados.</p></div><span className="report-count"><UsersRound size={15} />{data.visitas.length}</span></div>
       <div className="report-table-scroll"><table className="report-table"><thead><tr><th>Data</th><th>Idoso</th><th>Idade</th><th>Região</th><th>Escala</th><th>Enfermeira</th><th>Status</th><th>Satisfação</th></tr></thead><tbody>
@@ -203,7 +211,9 @@ export default function ReportsWorkspace() {
           const usingLegacy = scores.length === 0 && previousScores.length > 0
           const shownScores = usingLegacy ? previousScores : scores
           const avg = shownScores.length ? (shownScores.reduce((sum, value) => sum + Number(value), 0) / shownScores.length).toFixed(1) : null
-          return <tr key={visit.VisitaId}><td><strong>{new Date(visit.DataHora).toLocaleDateString('pt-BR')}</strong><small>{new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td><td><strong>{visit.NomePaciente || `Idoso #${visit.CodCli}`}</strong><small>#{visit.CodCli}</small></td><td>{visit.Idade ?? '—'}</td><td>{visit.Regiao || '—'}</td><td>{visit.EscalaId ? `#${visit.EscalaId}` : '—'}</td><td>{visit.Enfermeira || `Profissional #${visit.EnfermeiraCodUsu || ''}`}</td><td><span className={`report-status ${String(visit.Status || '').toLowerCase()}`}>{statusNames[visit.Status] || visit.Status}</span></td><td><div className="report-rating">{avg ? <><Star size={14} fill="currentColor" />{avg} / 5</> : 'Pendente'}</div>{usingLegacy && <small>Formulário anterior</small>}{visit.Satisfacao && <small className="satisfaction-comment" title={visit.Satisfacao}>{visit.Satisfacao}</small>}</td></tr>
+          const effectiveStatus = (visit.StatusEfetivo || getEffectiveVisitStatus(visit.Status, visit.DataHora)).toLowerCase()
+          const effectiveLabel = visit.StatusLabel || getVisitStatusLabel(visit.Status, visit.DataHora)
+          return <tr key={visit.VisitaId}><td><strong>{new Date(visit.DataHora).toLocaleDateString('pt-BR')}</strong><small>{new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td><td><strong>{visit.NomePaciente || `Idoso #${visit.CodCli}`}</strong><small>#{visit.CodCli}</small></td><td>{visit.Idade ?? '—'}</td><td>{visit.Regiao || '—'}</td><td>{visit.EscalaId ? `#${visit.EscalaId}` : '—'}</td><td>{visit.Enfermeira || `Profissional #${visit.EnfermeiraCodUsu || ''}`}</td><td><span className={`report-status ${effectiveStatus}`}>{effectiveLabel}</span>{visit.MotivoStatus && <small className="report-status-motivo" title={visit.MotivoStatus}>{visit.MotivoStatus}</small>}</td><td><div className="report-rating">{avg ? <><Star size={14} fill="currentColor" />{avg} / 5</> : 'Pendente'}</div>{usingLegacy && <small>Formulário anterior</small>}{visit.Satisfacao && <small className="satisfaction-comment" title={visit.Satisfacao}>{visit.Satisfacao}</small>}</td></tr>
         })}
         {!loading && data.visitas.length === 0 && <tr><td colSpan={8} className="report-no-results">Nenhum atendimento encontrado para esses filtros.</td></tr>}
       </tbody></table></div>

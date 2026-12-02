@@ -3714,3 +3714,89 @@ input, select, textarea {
     border-top: 1px solid var(--line);
   }
 }
+
+/* === Pendências & Relatórios atualizados para Fora do Horário / Não Realizada === */
+.pending-kpi-bar.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+.pending-kpi-card.is-alert {
+  background: color-mix(in srgb, var(--danger-pale) 45%, var(--white));
+}
+.pending-kpi-card.is-alert strong {
+  color: var(--danger);
+}
+.pending-card.is-overdue {
+  background: color-mix(in srgb, var(--danger-pale) 18%, var(--white));
+}
+.report-stats.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+.report-stat.is-alert {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--line)) !important;
+  background: color-mix(in srgb, var(--danger-pale) 26%, var(--white)) !important;
+}
+.report-stat.is-alert strong {
+  color: var(--danger) !important;
+}
+.report-stat-icon.danger {
+  background: var(--danger-pale) !important;
+  color: var(--danger) !important;
+}
+.report-stat-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.report-status.vencida,
+.report-status.overdue {
+  background: var(--danger-pale) !important;
+  color: var(--danger) !important;
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+}
+.report-status-motivo {
+  display: block;
+  margin-top: 4px;
+  max-width: 200px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.adherence-missed {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger-pale);
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 12px;
+}
+@media (max-width: 1080px) {
+  .pending-kpi-bar.cols-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .report-stats.cols-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 760px) {
+  .pending-kpi-bar.cols-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .pending-kpi-bar.cols-5 .pending-kpi-card:last-child {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+  .report-stats.cols-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .report-stats.cols-5 .report-stat:last-child {
+    grid-column: 1 / -1;
+  }
+}

@@ -67,11 +67,14 @@ export async function GET(request: NextRequest) {
 
     const savedDraftsPromise = prisma.$queryRaw<Array<Record<string, any>>>`
       SELECT TOP 100 r.RascunhoId, r.CodCli, r.VisitaId, r.AtualizadoEm,
-        COALESCE(c.Cliente,c.Razao) AS NomePaciente, s.Usuario AS Enfermeira
+        COALESCE(c.Cliente,c.Razao) AS NomePaciente, s.Usuario AS Enfermeira,
+        v.Status AS VisitaStatus, v.DataHora AS VisitaDataHora
       FROM AtendimentoClinicoRascunho r
       LEFT JOIN CLIENTEs c ON c.CodCli=r.CodCli
       LEFT JOIN Senha s ON s.CodUsu=r.EnfermeiraCodUsu
+      LEFT JOIN AtendimentoClinicoVisita v ON v.VisitaId=r.VisitaId
       WHERE (${isAdmin ? 1 : 0}=1 OR r.EnfermeiraCodUsu=${userId})
+        AND (r.VisitaId IS NULL OR v.Status IS NULL OR v.Status NOT IN (N'REALIZADA', N'CANCELADA', N'NAO_REALIZADA'))
       ORDER BY r.AtualizadoEm DESC
     `
 
@@ -129,9 +132,9 @@ export async function GET(request: NextRequest) {
         return [{
           ...common,
           id: `overdue-${visit.VisitaId}`,
-          type: 'confirmation',
+          type: 'overdue',
           title: isVisitPastDay(date, new Date(now)) ? 'Visita não realizada na data' : 'Visita fora do horário',
-          detail: 'Passou do horário limite. Abra na agenda para remarcar, marcar como não realizada ou cancelar.',
+          detail: 'Passou do horário limite (tolerância de 2h). Regularize na agenda: remarcar, marcar como não realizada ou cancelar.',
         }]
       }
       if (visit.Status === 'PENDENTE') return [{ ...common, id: `pending-${visit.VisitaId}`, type: 'confirmation', title: 'Visita aguardando confirmação', detail: 'Confirme ou reorganize esta visita.' }]
@@ -155,12 +158,21 @@ export async function GET(request: NextRequest) {
       dataHora: incident.DataHora, date: brazilDateKey(incident.DataHora) || new Date(incident.DataHora).toISOString().slice(0, 10),
       type: 'incident', title: `Intercorrência ${String(incident.Gravidade || '').toLowerCase()}`,
       detail: `${incident.Categoria} · ${incident.Status.replaceAll('_', ' ')}`,
-    }))).concat(savedDrafts.map(draft => ({
-      id: `draft-${draft.RascunhoId}`, visitId: Number(draft.VisitaId || 0), patientId: Number(draft.CodCli),
-      patientName: draft.NomePaciente || `Paciente ${draft.CodCli}`, nurseName: draft.Enfermeira || 'Equipe clínica',
-      dataHora: draft.AtualizadoEm, date: brazilDateKey(draft.AtualizadoEm) || new Date(draft.AtualizadoEm).toISOString().slice(0, 10),
-      type: 'draft', title: 'Evolução salva como rascunho', detail: 'Retome e finalize o registro clínico protegido.',
-    }))).concat(endingScales.map(scale => ({
+    }))).concat(savedDrafts.map(draft => {
+      const linkedOverdue = Boolean(draft.VisitaId && draft.VisitaStatus && draft.VisitaDataHora && isVisitOverdue(String(draft.VisitaStatus), draft.VisitaDataHora, new Date(now)))
+      return {
+        id: `draft-${draft.RascunhoId}`, visitId: Number(draft.VisitaId || 0), patientId: Number(draft.CodCli),
+        patientName: draft.NomePaciente || `Paciente ${draft.CodCli}`, nurseName: draft.Enfermeira || 'Equipe clínica',
+        dataHora: linkedOverdue ? draft.VisitaDataHora : draft.AtualizadoEm,
+        date: brazilDateKey(linkedOverdue ? draft.VisitaDataHora : draft.AtualizadoEm) || new Date(draft.AtualizadoEm).toISOString().slice(0, 10),
+        type: 'draft',
+        overdueVisit: linkedOverdue,
+        title: linkedOverdue ? 'Rascunho de visita fora do horário' : 'Evolução salva como rascunho',
+        detail: linkedOverdue
+          ? 'A visita vinculada passou do horário limite. Regularize o agendamento na agenda antes de registrar nova evolução.'
+          : 'Retome e finalize o registro clínico protegido.',
+      }
+    })).concat(endingScales.map(scale => ({
       id: `scale-${scale.Pedido}-${scale.CodCli}`, visitId: 0, patientId: Number(scale.CodCli),
       patientName: scale.NomePaciente || `Paciente ${scale.CodCli}`, nurseName: scale.Responsavel || 'Equipe clínica',
       dataHora: `${scale.DataFim}T12:00:00`, date: String(scale.DataFim).slice(0, 10),

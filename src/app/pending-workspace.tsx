@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Activity, AlertTriangle, BellRing, CalendarDays, Check, ChevronRight, ClipboardList, FileClock, Search, ShieldAlert, X } from 'lucide-react'
+import { Activity, AlertTriangle, BellRing, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, FileClock, Search, ShieldAlert, X } from 'lucide-react'
 
 export type ClinicalNotification = {
   id: string
@@ -11,12 +11,14 @@ export type ClinicalNotification = {
   nurseName: string
   dataHora: string
   date: string
-  type: 'confirmation' | 'evolution' | 'upcoming' | 'careplan' | 'incident' | 'draft' | 'scale'
+  type: 'overdue' | 'confirmation' | 'evolution' | 'upcoming' | 'careplan' | 'incident' | 'draft' | 'scale'
+  overdueVisit?: boolean
   title: string
   detail: string
 }
 
 const typeMeta: Record<ClinicalNotification['type'], { label: string; tone: 'danger' | 'amber' | 'brand' | 'teal' | 'blue' }> = {
+  overdue: { label: 'Fora do horário', tone: 'danger' },
   incident: { label: 'Intercorrência', tone: 'danger' },
   evolution: { label: 'Evolução', tone: 'brand' },
   draft: { label: 'Rascunho', tone: 'amber' },
@@ -28,6 +30,7 @@ const typeMeta: Record<ClinicalNotification['type'], { label: string; tone: 'dan
 
 const filterOptions = [
   { key: 'all', label: 'Todos' },
+  { key: 'overdue', label: 'Fora do horário' },
   { key: 'incident', label: 'Intercorrências' },
   { key: 'evolution', label: 'Evoluções' },
   { key: 'draft', label: 'Rascunhos' },
@@ -38,6 +41,7 @@ const filterOptions = [
 ] as const
 
 const iconFor = (type: ClinicalNotification['type']) => {
+  if (type === 'overdue') return Clock3
   if (type === 'incident') return ShieldAlert
   if (type === 'draft' || type === 'evolution') return FileClock
   if (type === 'scale') return AlertTriangle
@@ -53,12 +57,18 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
 }) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
-  const priority = (type: ClinicalNotification['type']) => ({ incident: 0, evolution: 1, draft: 2, scale: 3, confirmation: 4, careplan: 5, upcoming: 6 }[type])
+  const priority = (type: ClinicalNotification['type']) => ({ overdue: 0, incident: 1, evolution: 2, draft: 3, scale: 4, confirmation: 5, careplan: 6, upcoming: 7 }[type])
   const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
+  const matchesKind = (item: ClinicalNotification) => {
+    if (kind === 'all') return true
+    if (kind === 'clinical') return ['draft', 'evolution'].includes(item.type)
+    return kind === item.type
+  }
   const ordered = items
-    .filter(item => (kind === 'all' || kind === item.type) && normalize(`${item.patientName} ${item.nurseName} ${item.title} ${item.detail}`).includes(normalize(query)))
+    .filter(item => matchesKind(item) && normalize(`${item.patientName} ${item.nurseName} ${item.title} ${item.detail}`).includes(normalize(query)))
     .sort((a, b) => priority(a.type) - priority(b.type) || a.date.localeCompare(b.date))
 
+  const overdueCount = items.filter(item => item.type === 'overdue').length
   const incidentsCount = items.filter(item => item.type === 'incident').length
   const clinicalCount = items.filter(item => ['draft', 'evolution'].includes(item.type)).length
   const confirmationsCount = items.filter(item => item.type === 'confirmation').length
@@ -69,20 +79,27 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
         <div>
           <span className="eyebrow">ROTINA DE CUIDADO</span>
           <h1>Pendências</h1>
-          <p>Acompanhe visitas, registros e revisões que precisam de uma ação.</p>
+          <p>Acompanhe visitas fora do horário, registros pendentes e revisões que precisam de ação.</p>
         </div>
         <span className="report-count">
           <BellRing size={15} />
-          {ordered.length} {ordered.length === 1 ? 'em aberto' : 'em aberto'}
+          {ordered.length} em aberto
         </span>
       </div>
 
-      <div className="pending-kpi-bar" role="group" aria-label="Resumo por tipo de pendência">
+      <div className="pending-kpi-bar cols-5" role="group" aria-label="Resumo por tipo de pendência">
         <button type="button" className={`pending-kpi-card ${kind === 'all' ? 'active' : ''}`} onClick={() => setKind('all')}>
           <span className="kpi-dot kpi-neutral" />
           <div>
             <small>Em aberto</small>
             <strong>{items.length}</strong>
+          </div>
+        </button>
+        <button type="button" className={`pending-kpi-card ${kind === 'overdue' ? 'active' : ''} ${overdueCount > 0 ? 'is-alert' : ''}`} onClick={() => setKind('overdue')}>
+          <span className="kpi-dot kpi-danger" />
+          <div>
+            <small>Fora do horário</small>
+            <strong>{overdueCount}</strong>
           </div>
         </button>
         <button type="button" className={`pending-kpi-card ${kind === 'incident' ? 'active' : ''}`} onClick={() => setKind('incident')}>
@@ -92,7 +109,7 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
             <strong>{incidentsCount}</strong>
           </div>
         </button>
-        <button type="button" className={`pending-kpi-card ${kind === 'evolution' ? 'active' : ''}`} onClick={() => setKind('evolution')}>
+        <button type="button" className={`pending-kpi-card ${kind === 'clinical' ? 'active' : ''}`} onClick={() => setKind('clinical')}>
           <span className="kpi-dot kpi-amber" />
           <div>
             <small>Registros clínicos</small>
@@ -141,6 +158,7 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
               onClick={() => setKind(option.key)}
             >
               {option.label}
+              {option.key === 'overdue' && overdueCount > 0 ? ` (${overdueCount})` : ''}
             </button>
           ))}
         </div>
@@ -151,15 +169,16 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
           {ordered.map(item => {
             const Icon = iconFor(item.type)
             const meta = typeMeta[item.type]
+            const isOverdueCard = item.type === 'overdue' || Boolean(item.overdueVisit)
             return (
-              <article key={item.id} className="pending-card">
-                <div className={`pending-card-icon tone-${meta.tone}`}>
+              <article key={item.id} className={`pending-card ${isOverdueCard ? 'is-overdue' : ''}`}>
+                <div className={`pending-card-icon tone-${isOverdueCard ? 'danger' : meta.tone}`}>
                   <Icon size={19} />
                 </div>
                 <div className="pending-card-body">
                   <div className="pending-card-top">
                     <h2>{item.title}</h2>
-                    <span className={`pending-badge tone-${meta.tone}`}>{meta.label}</span>
+                    <span className={`pending-badge tone-${isOverdueCard ? 'danger' : meta.tone}`}>{item.overdueVisit ? 'Visita vencida' : meta.label}</span>
                   </div>
                   <p className="pending-card-patient">
                     {item.patientName}
@@ -169,8 +188,8 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
                 </div>
                 <div className="pending-card-actions">
                   <time>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</time>
-                  <button type="button" className="secondary small" onClick={() => onOpen(item)}>
-                    Abrir
+                  <button type="button" className={isOverdueCard ? 'primary small' : 'secondary small'} onClick={() => onOpen(item)}>
+                    {isOverdueCard ? 'Regularizar' : 'Abrir'}
                     <ChevronRight size={15} />
                   </button>
                 </div>

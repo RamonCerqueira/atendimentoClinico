@@ -3,6 +3,7 @@ import { Prisma } from '@/generated/client'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { hasPrivilegedAccess } from '@/lib/profileAccess'
+import { getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, isVisitOverdue } from '@/lib/visitScheduleRules'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -61,10 +62,16 @@ export async function GET(request: NextRequest) {
       const escapedBairro = `%${neighborhood.replace(/[\[%_]/g, value => `[${value}]`)}%`
       filters.push(Prisma.sql`UPPER(LTRIM(RTRIM(ISNULL(c.Bairro, N'')))) LIKE UPPER(${escapedBairro})`)
     }
-    if (status && ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO', 'REALIZADA', 'NAO_REALIZADA', 'CANCELADA'].includes(status)) filters.push(Prisma.sql`v.Status = ${status}`)
+    if (status === 'VENCIDA') {
+      filters.push(Prisma.sql`v.Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')`)
+    } else if (status === 'NAO_REALIZADA_OU_VENCIDA') {
+      filters.push(Prisma.sql`v.Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO', N'NAO_REALIZADA')`)
+    } else if (status && ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO', 'REALIZADA', 'NAO_REALIZADA', 'CANCELADA'].includes(status)) {
+      filters.push(Prisma.sql`v.Status = ${status}`)
+    }
 
     const whereClause = filters.length ? Prisma.sql`WHERE ${Prisma.join(filters, ' AND ')}` : Prisma.empty
-    const visits = await prisma.$queryRaw<any[]>(Prisma.sql`
+    const visitsRaw = await prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT v.VisitaId, v.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente,
         c.Bairro, c.Cidade AS Regiao, dn.DataNascimento,
         CASE WHEN dn.DataNascimento IS NULL THEN NULL ELSE
@@ -116,6 +123,19 @@ export async function GET(request: NextRequest) {
       ${whereClause}
       ORDER BY v.DataHora DESC, v.VisitaId DESC
     `)
+    const now = new Date()
+    const visits = visitsRaw
+      .filter(row => {
+        if (status === 'VENCIDA') return isVisitOverdue(String(row.Status), row.DataHora, now)
+        if (status === 'NAO_REALIZADA_OU_VENCIDA') return isVisitMissedOrOverdue(String(row.Status), row.DataHora, now)
+        if (['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(status)) return !isVisitOverdue(String(row.Status), row.DataHora, now)
+        return true
+      })
+      .map(row => ({
+        ...row,
+        StatusEfetivo: getEffectiveVisitStatus(String(row.Status), row.DataHora, now),
+        StatusLabel: getVisitStatusLabel(String(row.Status), row.DataHora, now),
+      }))
     const enfermeiras = await prisma.$queryRaw<Array<{ CodUsu: number; Usuario: string | null }>>`
       SELECT CodUsu, Usuario FROM Senha
       WHERE (UPPER(LTRIM(RTRIM(ISNULL(Op106, '')))) = 'X' OR AtendimentoClinico = 1)
@@ -160,16 +180,18 @@ export async function GET(request: NextRequest) {
       media: item.ratings.length ? Number((item.ratings.reduce((sum, value) => sum + value, 0) / item.ratings.length).toFixed(1)) : null,
     })).sort((a, b) => a.mes.localeCompare(b.mes))
 
-    const adherenceGroups = new Map<string, { mes: string; enfermeiraId: number; enfermeira: string; escalaId: string; previstas: number; realizadas: number }>()
+    const adherenceGroups = new Map<string, { mes: string; enfermeiraId: number; enfermeira: string; escalaId: string; previstas: number; realizadas: number; naoRealizadas: number; emAberto: number }>()
     for (const row of visits) {
       if (row.Status === 'CANCELADA') continue
       const mes = monthKey(row.DataHora)
       const enfermeiraId = Number(row.EnfermeiraCodUsu)
       const escalaId = String(row.EscalaId || 'Sem escala identificada')
       const key = `${mes}:${enfermeiraId}:${escalaId}`
-      const group = adherenceGroups.get(key) || { mes, enfermeiraId, enfermeira: String(row.Enfermeira || `Profissional #${enfermeiraId}`), escalaId, previstas: 0, realizadas: 0 }
+      const group = adherenceGroups.get(key) || { mes, enfermeiraId, enfermeira: String(row.Enfermeira || `Profissional #${enfermeiraId}`), escalaId, previstas: 0, realizadas: 0, naoRealizadas: 0, emAberto: 0 }
       group.previstas += 1
       if (row.Status === 'REALIZADA') group.realizadas += 1
+      else if (isVisitMissedOrOverdue(String(row.Status), row.DataHora, now)) group.naoRealizadas += 1
+      else group.emAberto += 1
       adherenceGroups.set(key, group)
     }
     const aderencia = Array.from(adherenceGroups.values()).map(group => ({ ...group, percentual: group.previstas ? Number((group.realizadas * 100 / group.previstas).toFixed(1)) : 0 }))
@@ -178,6 +200,13 @@ export async function GET(request: NextRequest) {
       if (!scores.length || Math.min(...scores) > 3) return []
       return [{ VisitaId: row.VisitaId, CodCli: row.CodCli, NomePaciente: row.NomePaciente, Enfermeira: row.Enfermeira, DataHora: row.DataHora, menorNota: Math.min(...scores) }]
     })
+
+    const onTimeOpenCount = visits.filter(row => ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(row.Status) && !isVisitOverdue(String(row.Status), row.DataHora, now)).length
+    const overdueCount = visits.filter(row => isVisitOverdue(String(row.Status), row.DataHora, now)).length
+    const explicitlyMissedCount = visits.filter(row => row.Status === 'NAO_REALIZADA').length
+    const missedTotalCount = overdueCount + explicitlyMissedCount
+    const cancelledCount = visits.filter(row => row.Status === 'CANCELADA').length
+    const plannedCount = visits.length - cancelledCount
 
     return NextResponse.json({
       sucesso: true,
@@ -188,7 +217,12 @@ export async function GET(request: NextRequest) {
       resumo: {
         total: visits.length,
         realizadas: completedCount,
-        pendentes: visits.filter(row => ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(row.Status)).length,
+        pendentes: onTimeOpenCount,
+        foraDoHorario: overdueCount,
+        naoRealizadas: explicitlyMissedCount,
+        naoRealizadasTotal: missedTotalCount,
+        canceladas: cancelledCount,
+        taxaRealizacao: plannedCount ? Number((completedCount * 100 / plannedCount).toFixed(1)) : null,
         comSatisfacao: satisfactionCount,
         taxaRespostaSatisfacao: completedCount ? Number((completedSatisfactionCount * 100 / completedCount).toFixed(1)) : null,
         tendenciaMensal,

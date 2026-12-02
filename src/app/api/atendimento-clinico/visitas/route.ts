@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     const rows = await prisma.$queryRaw<any[]>`
       SELECT v.VisitaId, v.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente,
         c.Endereco, c.Bairro, c.Cidade, v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.Status,
-        v.IniciadoEm, v.FinalizadoEm
+        v.IniciadoEm, v.FinalizadoEm, v.MotivoStatus
       FROM AtendimentoClinicoVisita v
       LEFT JOIN CLIENTEs c ON c.CodCli = v.CodCli
       LEFT JOIN Senha s ON s.CodUsu = v.EnfermeiraCodUsu

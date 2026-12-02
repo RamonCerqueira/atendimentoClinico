@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
       const escapedBairro = `%${neighborhood.replace(/[\[%_]/g, value => `[${value}]`)}%`
       filters.push(Prisma.sql`UPPER(LTRIM(RTRIM(ISNULL(c.Bairro, N'')))) LIKE UPPER(${escapedBairro})`)
     }
-    if (status && ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO', 'REALIZADA', 'CANCELADA'].includes(status)) filters.push(Prisma.sql`v.Status = ${status}`)
+    if (status && ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO', 'REALIZADA', 'NAO_REALIZADA', 'CANCELADA'].includes(status)) filters.push(Prisma.sql`v.Status = ${status}`)
 
     const whereClause = filters.length ? Prisma.sql`WHERE ${Prisma.join(filters, ' AND ')}` : Prisma.empty
     const visits = await prisma.$queryRaw<any[]>(Prisma.sql`
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
           DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)) -
           CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)), dn.DataNascimento) > CAST(v.DataHora AS date) THEN 1 ELSE 0 END
         END AS Idade,
-        v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.Status, sc.EscalaId,
+        v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.Status, v.MotivoStatus, sc.EscalaId,
         ev.EvolucaoId, ev.Satisfacao,
         ev.SatisfacaoMonitoramentoComunicacao, ev.SatisfacaoSuporteEnfermagem,
         ev.SatisfacaoCuidadoresDia, ev.SatisfacaoCuidadoresNoite,

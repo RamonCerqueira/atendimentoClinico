@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
 import { brazilDateKey } from '@/lib/clinicalPatientEligibility'
+import { isVisitOverdue, isVisitPastDay } from '@/lib/visitScheduleRules'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest) {
       ) e
       WHERE (${isAdmin ? 1 : 0} = 1 OR v.EnfermeiraCodUsu = ${userId})
         AND v.Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')
-        AND v.DataHora >= DATEADD(day, -7, SYSUTCDATETIME())
+        AND v.DataHora >= DATEADD(day, -30, SYSUTCDATETIME())
         AND v.DataHora < DATEADD(day, 30, SYSUTCDATETIME())
       ORDER BY v.DataHora ASC
     `
@@ -123,6 +124,15 @@ export async function GET(request: NextRequest) {
         nurseName: visit.Enfermeira || 'Equipe clínica',
         dataHora: visit.DataHora,
         date: brazilDateKey(date) || date.toISOString().slice(0, 10),
+      }
+      if (isVisitOverdue(String(visit.Status), date, new Date(now))) {
+        return [{
+          ...common,
+          id: `overdue-${visit.VisitaId}`,
+          type: 'confirmation',
+          title: isVisitPastDay(date, new Date(now)) ? 'Visita não realizada na data' : 'Visita fora do horário',
+          detail: 'Passou do horário limite. Abra na agenda para remarcar, marcar como não realizada ou cancelar.',
+        }]
       }
       if (visit.Status === 'PENDENTE') return [{ ...common, id: `pending-${visit.VisitaId}`, type: 'confirmation', title: 'Visita aguardando confirmação', detail: 'Confirme ou reorganize esta visita.' }]
       if (visit.Status === 'EM_ATENDIMENTO' && now - timestamp > 2 * 60 * 60 * 1000 && !visit.EvolucaoId) return [{ ...common, id: `evolution-${visit.VisitaId}`, type: 'evolution', title: 'Evolução clínica pendente', detail: 'O atendimento está em andamento há mais de duas horas e ainda não tem evolução registrada.' }]

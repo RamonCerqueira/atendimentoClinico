@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { hasPrivilegedAccess, requireClinicalAccess, requireDeletePermission } from '@/lib/profileAccess'
 import { hasScaleForPatientOnDate } from '@/lib/clinicalPatientEligibility'
+import { isVisitOverdue } from '@/lib/visitScheduleRules'
 
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   const denied = requireClinicalAccess(request)
@@ -19,8 +20,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       const userId = Number(request.headers.get('x-user-id'))
       if (!Number.isFinite(dataHora.getTime())) return NextResponse.json({ sucesso: false, mensagem: 'Data e horário inválidos' }, { status: 400 })
       if (dataHora.getTime() <= Date.now()) return NextResponse.json({ sucesso: false, mensagem: 'Escolha um horário futuro para a visita' }, { status: 400 })
-      const visits = await prisma.$queryRaw<Array<{ VisitaId: number; CodCli: number; EnfermeiraCodUsu: number; Status: string }>>`
-        SELECT TOP 1 VisitaId, CodCli, EnfermeiraCodUsu, Status
+      const visits = await prisma.$queryRaw<Array<{ VisitaId: number; CodCli: number; EnfermeiraCodUsu: number; Status: string; DataHora: Date }>>`
+        SELECT TOP 1 VisitaId, CodCli, EnfermeiraCodUsu, Status, DataHora
         FROM AtendimentoClinicoVisita WHERE VisitaId = ${id}
       `
       const visit = visits[0]
@@ -28,12 +29,13 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       if (!hasPrivilegedAccess(request) && Number(visit.EnfermeiraCodUsu) !== userId) {
         return NextResponse.json({ sucesso: false, mensagem: 'Você só pode remarcar suas próprias visitas' }, { status: 403 })
       }
-      if (!['PENDENTE', 'CONFIRMADA'].includes(visit.Status)) {
-        return NextResponse.json({ sucesso: false, mensagem: 'Só é possível remarcar visitas pendentes ou confirmadas' }, { status: 400 })
+      if (!['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO', 'NAO_REALIZADA'].includes(visit.Status)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita não permite remarcação.' }, { status: 400 })
       }
       if (!await hasScaleForPatientOnDate(Number(visit.CodCli), dataHora)) {
         return NextResponse.json({ sucesso: false, mensagem: 'O idoso não possui escala ativa para receber esta visita nesta data' }, { status: 400 })
       }
+      const nextStatus = visit.Status === 'CONFIRMADA' && !isVisitOverdue(visit.Status, visit.DataHora) ? 'CONFIRMADA' : 'PENDENTE'
       const updated = await prisma.$transaction(async transaction => {
         const conflicts = await transaction.$queryRaw<Array<{ VisitaId: number }>>`
           SELECT TOP 1 VisitaId FROM AtendimentoClinicoVisita WITH (UPDLOCK, HOLDLOCK)
@@ -42,10 +44,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
             AND DataHora > DATEADD(second, -5400, ${dataHora}) AND DataHora < DATEADD(second, 5400, ${dataHora})
         `
         if (conflicts.length) return false
-        await transaction.$executeRaw`UPDATE AtendimentoClinicoVisita SET DataHora = ${dataHora} WHERE VisitaId = ${id}`
+        await transaction.$executeRaw`
+          UPDATE AtendimentoClinicoVisita
+          SET DataHora = ${dataHora}, Status = ${nextStatus}, IniciadoEm = NULL, FinalizadoEm = NULL, MotivoStatus = NULL
+          WHERE VisitaId = ${id}
+        `
         await transaction.$executeRaw`
           INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
-          VALUES (${userId}, N'VISITA_REMARCADA', N'VISITA', ${String(id)}, ${Number(visit.CodCli)}, N'Data e horário alterados')
+          VALUES (${userId}, N'VISITA_REMARCADA', N'VISITA', ${String(id)}, ${Number(visit.CodCli)}, ${`Remarcada de ${visit.Status} para ${nextStatus}`})
         `
         return true
       }, { isolationLevel: 'Serializable' })
@@ -54,12 +60,15 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     }
     if (body.acao === 'iniciar') {
       const userId = Number(request.headers.get('x-user-id'))
-      const visits = await prisma.$queryRaw<Array<{ CodCli: number; EnfermeiraCodUsu: number; Status: string }>>`
-        SELECT TOP 1 CodCli, EnfermeiraCodUsu, Status FROM AtendimentoClinicoVisita WHERE VisitaId = ${id}
+      const visits = await prisma.$queryRaw<Array<{ CodCli: number; EnfermeiraCodUsu: number; Status: string; DataHora: Date }>>`
+        SELECT TOP 1 CodCli, EnfermeiraCodUsu, Status, DataHora FROM AtendimentoClinicoVisita WHERE VisitaId = ${id}
       `
       const visit = visits[0]
       if (!visit) return NextResponse.json({ sucesso: false, mensagem: 'Visita não encontrada' }, { status: 404 })
       if (!hasPrivilegedAccess(request) && Number(visit.EnfermeiraCodUsu) !== userId) return NextResponse.json({ sucesso: false, mensagem: 'Você só pode iniciar suas próprias visitas' }, { status: 403 })
+      if (isVisitOverdue(visit.Status, visit.DataHora)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita passou do horário limite. É obrigatório remarcar, marcar como não realizada ou cancelar.' }, { status: 400 })
+      }
       if (visit.Status !== 'CONFIRMADA') return NextResponse.json({ sucesso: false, mensagem: 'Confirme a visita antes de iniciar o atendimento' }, { status: 400 })
       await prisma.$executeRaw`UPDATE AtendimentoClinicoVisita SET Status = N'EM_ATENDIMENTO', IniciadoEm = SYSUTCDATETIME() WHERE VisitaId = ${id} AND Status = N'CONFIRMADA'`
       await prisma.$executeRaw`
@@ -68,25 +77,39 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       `
       return NextResponse.json({ sucesso: true })
     }
-    const status = body.status
-    if (!['PENDENTE', 'CONFIRMADA', 'CANCELADA', 'REALIZADA'].includes(status)) {
+    const status = String(body.status || '').trim().toUpperCase()
+    const motivo = String(body.motivo || '').trim().slice(0, 300) || null
+    if (!['PENDENTE', 'CONFIRMADA', 'CANCELADA', 'NAO_REALIZADA', 'REALIZADA'].includes(status)) {
       return NextResponse.json({ sucesso: false, mensagem: 'Atualização inválida' }, { status: 400 })
     }
-    const visits = await prisma.$queryRaw<Array<{ CodCli: number; EnfermeiraCodUsu: number; Status: string }>>`
-      SELECT TOP 1 CodCli, EnfermeiraCodUsu, Status FROM AtendimentoClinicoVisita WHERE VisitaId = ${id}
+    const visits = await prisma.$queryRaw<Array<{ CodCli: number; EnfermeiraCodUsu: number; Status: string; DataHora: Date }>>`
+      SELECT TOP 1 CodCli, EnfermeiraCodUsu, Status, DataHora FROM AtendimentoClinicoVisita WHERE VisitaId = ${id}
     `
     if (!visits.length) return NextResponse.json({ sucesso: false, mensagem: 'Visita não encontrada' }, { status: 404 })
-    if (!hasPrivilegedAccess(request) && Number(visits[0]!.EnfermeiraCodUsu) !== Number(request.headers.get('x-user-id'))) {
+    const visit = visits[0]!
+    if (!hasPrivilegedAccess(request) && Number(visit.EnfermeiraCodUsu) !== Number(request.headers.get('x-user-id'))) {
       return NextResponse.json({ sucesso: false, mensagem: 'Você só pode atualizar suas próprias visitas' }, { status: 403 })
     }
-    if (!['PENDENTE', 'CONFIRMADA'].includes(visits[0]!.Status) || !['CONFIRMADA', 'CANCELADA'].includes(status)) {
-      return NextResponse.json({ sucesso: false, mensagem: 'Esta visita não permite essa alteração de status' }, { status: 400 })
+    if (status === 'CONFIRMADA') {
+      if (isVisitOverdue(visit.Status, visit.DataHora)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita passou do horário limite. É obrigatório remarcar, marcar como não realizada ou cancelar.' }, { status: 400 })
+      }
+      if (visit.Status !== 'PENDENTE') {
+        return NextResponse.json({ sucesso: false, mensagem: 'Apenas visitas pendentes podem ser confirmadas.' }, { status: 400 })
+      }
+    } else if (status === 'CANCELADA' || status === 'NAO_REALIZADA') {
+      if (!['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita não permite essa alteração de status.' }, { status: 400 })
+      }
+    } else {
+      return NextResponse.json({ sucesso: false, mensagem: 'Esta visita não permite essa alteração de status.' }, { status: 400 })
     }
-    await prisma.$executeRaw`UPDATE AtendimentoClinicoVisita SET Status = ${status} WHERE VisitaId = ${id}`
+    await prisma.$executeRaw`UPDATE AtendimentoClinicoVisita SET Status = ${status}, MotivoStatus = ${motivo} WHERE VisitaId = ${id}`
     const userId = Number(request.headers.get('x-user-id'))
+    const auditAction = status === 'CONFIRMADA' ? 'VISITA_CONFIRMADA' : status === 'NAO_REALIZADA' ? 'VISITA_NAO_REALIZADA' : 'VISITA_CANCELADA'
     await prisma.$executeRaw`
-      INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli)
-      VALUES (${userId}, ${status === 'CONFIRMADA' ? 'VISITA_CONFIRMADA' : 'VISITA_CANCELADA'}, N'VISITA', ${String(id)}, ${Number(visits[0]!.CodCli)})
+      INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
+      VALUES (${userId}, ${auditAction}, N'VISITA', ${String(id)}, ${Number(visit.CodCli)}, ${motivo})
     `
     return NextResponse.json({ sucesso: true })
   } catch {

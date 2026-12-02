@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
+import { isVisitOverdue } from '@/lib/visitScheduleRules'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -45,10 +46,13 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     const visitId = body.visitaId !== null && body.visitaId !== undefined && body.visitaId !== '' ? Number(body.visitaId) : Number.NaN
     if (Number.isInteger(visitId)) {
       const visitRows = await prisma.$queryRaw<any[]>`
-        SELECT TOP 1 VisitaId, EnfermeiraCodUsu, Status FROM AtendimentoClinicoVisita WHERE VisitaId = ${visitId} AND CodCli = ${codCli}
+        SELECT TOP 1 VisitaId, EnfermeiraCodUsu, Status, DataHora FROM AtendimentoClinicoVisita WHERE VisitaId = ${visitId} AND CodCli = ${codCli}
       `
       if (!visitRows.length) return NextResponse.json({ sucesso: false, mensagem: 'A visita selecionada não corresponde a este paciente' }, { status: 400 })
       if (!hasPrivilegedAccess(request) && Number(visitRows[0].EnfermeiraCodUsu) !== userId) return NextResponse.json({ sucesso: false, mensagem: 'Você só pode registrar evolução nas suas próprias visitas' }, { status: 403 })
+      if (isVisitOverdue(String(visitRows[0].Status), visitRows[0].DataHora)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita passou do horário limite. Remarque, marque como não realizada ou cancele o agendamento antes de registrar.' }, { status: 400 })
+      }
       if (!['CONFIRMADA', 'EM_ATENDIMENTO'].includes(String(visitRows[0].Status))) return NextResponse.json({ sucesso: false, mensagem: 'A visita precisa estar confirmada ou em atendimento' }, { status: 400 })
     }
     const value = (key: string, max = 2000) => String(body[key] ?? '').trim().slice(0, max) || null

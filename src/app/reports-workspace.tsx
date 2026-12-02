@@ -39,7 +39,7 @@ const ratingSummaryKeys = {
   SatisfacaoCuidadoresDia: 'cuidadoresDia',
   SatisfacaoCuidadoresNoite: 'cuidadoresNoite',
 } as const
-const statusNames: Record<string, string> = { PENDENTE: 'Pendente', CONFIRMADA: 'Confirmada', EM_ATENDIMENTO: 'Em atendimento', REALIZADA: 'Realizada', CANCELADA: 'Cancelada' }
+const statusNames: Record<string, string> = { PENDENTE: 'Pendente', CONFIRMADA: 'Confirmada', EM_ATENDIMENTO: 'Em atendimento', REALIZADA: 'Realizada', NAO_REALIZADA: 'Não realizada', CANCELADA: 'Cancelada' }
 
 export default function ReportsWorkspace() {
   const [data, setData] = useState<ReportData>(blank)
@@ -178,7 +178,7 @@ export default function ReportsWorkspace() {
         </div>
         {moreFiltersOpen && <div className="report-filter-grid report-filter-extra">
           <label className="input-field"><span>Bairro</span><div className="report-search"><Search size={15} /><input value={filters.bairro} onChange={e => setFilters({ ...filters, bairro: e.target.value })} placeholder="Ex.: Pituba, Barra" /></div></label>
-          <label className="input-field"><span>Status</span><div className="select-wrap"><select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">Todos os status</option><option value="PENDENTE">Pendente</option><option value="CONFIRMADA">Confirmada</option><option value="EM_ATENDIMENTO">Em atendimento</option><option value="REALIZADA">Realizada</option><option value="CANCELADA">Cancelada</option></select></div></label>
+          <label className="input-field"><span>Status</span><div className="select-wrap"><select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}><option value="">Todos os status</option><option value="PENDENTE">Pendente</option><option value="CONFIRMADA">Confirmada</option><option value="EM_ATENDIMENTO">Em atendimento</option><option value="REALIZADA">Realizada</option><option value="NAO_REALIZADA">Não realizada</option><option value="CANCELADA">Cancelada</option></select></div></label>
           <label className="input-field"><span>Região</span><div className="select-wrap"><select value={filters.regiao} onChange={e => setFilters({ ...filters, regiao: e.target.value })}><option value="">Todas as regiões</option><option value="SALVADOR">Salvador</option><option value="LAURO DE FREITAS">Lauro de Freitas</option></select></div></label>
           <label className="input-field"><span>Idade mínima</span><input type="number" min="0" max="125" value={filters.idadeMin} onChange={e => setFilters({ ...filters, idadeMin: e.target.value })} placeholder="Qualquer" /></label>
           <label className="input-field"><span>Idade máxima</span><input type="number" min="0" max="125" value={filters.idadeMax} onChange={e => setFilters({ ...filters, idadeMax: e.target.value })} placeholder="Qualquer" /></label>

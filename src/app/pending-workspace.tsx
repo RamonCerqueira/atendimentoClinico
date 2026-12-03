@@ -11,7 +11,7 @@ export type ClinicalNotification = {
   nurseName: string
   dataHora: string
   date: string
-  type: 'overdue' | 'confirmation' | 'evolution' | 'upcoming' | 'careplan' | 'incident' | 'draft' | 'scale'
+  type: 'overdue' | 'client_request' | 'confirmation' | 'evolution' | 'upcoming' | 'careplan' | 'incident' | 'draft' | 'scale'
   overdueVisit?: boolean
   title: string
   detail: string
@@ -19,6 +19,7 @@ export type ClinicalNotification = {
 
 const typeMeta: Record<ClinicalNotification['type'], { label: string; tone: 'danger' | 'amber' | 'brand' | 'teal' | 'blue' }> = {
   overdue: { label: 'Fora do horário', tone: 'danger' },
+  client_request: { label: 'Retorno do cliente', tone: 'danger' },
   incident: { label: 'Intercorrência', tone: 'danger' },
   evolution: { label: 'Evolução', tone: 'brand' },
   draft: { label: 'Rascunho', tone: 'amber' },
@@ -30,6 +31,7 @@ const typeMeta: Record<ClinicalNotification['type'], { label: string; tone: 'dan
 
 const filterOptions = [
   { key: 'all', label: 'Todos' },
+  { key: 'client_request', label: 'Retorno do cliente' },
   { key: 'overdue', label: 'Fora do horário' },
   { key: 'incident', label: 'Intercorrências' },
   { key: 'evolution', label: 'Evoluções' },
@@ -42,6 +44,7 @@ const filterOptions = [
 
 const iconFor = (type: ClinicalNotification['type']) => {
   if (type === 'overdue') return Clock3
+  if (type === 'client_request') return BellRing
   if (type === 'incident') return ShieldAlert
   if (type === 'draft' || type === 'evolution') return FileClock
   if (type === 'scale') return AlertTriangle
@@ -57,7 +60,7 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
 }) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
-  const priority = (type: ClinicalNotification['type']) => ({ overdue: 0, incident: 1, evolution: 2, draft: 3, scale: 4, confirmation: 5, careplan: 6, upcoming: 7 }[type])
+  const priority = (type: ClinicalNotification['type']) => ({ client_request: 0, overdue: 1, incident: 2, evolution: 3, draft: 4, scale: 5, confirmation: 6, careplan: 7, upcoming: 8 }[type])
   const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
   const matchesKind = (item: ClinicalNotification) => {
     if (kind === 'all') return true
@@ -68,6 +71,7 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
     .filter(item => matchesKind(item) && normalize(`${item.patientName} ${item.nurseName} ${item.title} ${item.detail}`).includes(normalize(query)))
     .sort((a, b) => priority(a.type) - priority(b.type) || a.date.localeCompare(b.date))
 
+  const clientRequestCount = items.filter(item => item.type === 'client_request').length
   const overdueCount = items.filter(item => item.type === 'overdue').length
   const incidentsCount = items.filter(item => item.type === 'incident').length
   const clinicalCount = items.filter(item => ['draft', 'evolution'].includes(item.type)).length
@@ -159,6 +163,7 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
             >
               {option.label}
               {option.key === 'overdue' && overdueCount > 0 ? ` (${overdueCount})` : ''}
+              {option.key === 'client_request' && clientRequestCount > 0 ? ` (${clientRequestCount})` : ''}
             </button>
           ))}
         </div>
@@ -169,7 +174,7 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
           {ordered.map(item => {
             const Icon = iconFor(item.type)
             const meta = typeMeta[item.type]
-            const isOverdueCard = item.type === 'overdue' || Boolean(item.overdueVisit)
+            const isOverdueCard = item.type === 'overdue' || item.type === 'client_request' || Boolean(item.overdueVisit)
             return (
               <article key={item.id} className={`pending-card ${isOverdueCard ? 'is-overdue' : ''}`}>
                 <div className={`pending-card-icon tone-${isOverdueCard ? 'danger' : meta.tone}`}>

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
@@ -81,10 +82,11 @@ export async function POST(request: NextRequest) {
             AND DataHora > DATEADD(second, -5400, ${visit.dataHora}) AND DataHora < DATEADD(second, 5400, ${visit.dataHora})
         `
         if (conflicts.length) throw new Error('CONFLICTO_AGENDA_ENFERMEIRA')
+        const token = randomBytes(16).toString('hex')
         const inserted = await transaction.$queryRaw<any[]>`
-          INSERT INTO AtendimentoClinicoVisita (CodCli, EnfermeiraCodUsu, DataHora)
-          OUTPUT INSERTED.VisitaId, INSERTED.CodCli, INSERTED.DataHora, INSERTED.Status
-          VALUES (${visit.codCli}, ${nurseId}, ${visit.dataHora})
+          INSERT INTO AtendimentoClinicoVisita (CodCli, EnfermeiraCodUsu, DataHora, TokenConfirmacao)
+          OUTPUT INSERTED.VisitaId, INSERTED.CodCli, INSERTED.DataHora, INSERTED.Status, INSERTED.TokenConfirmacao
+          VALUES (${visit.codCli}, ${nurseId}, ${visit.dataHora}, ${token})
         `
         results.push(inserted[0])
         await transaction.$executeRaw`

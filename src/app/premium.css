@@ -3800,3 +3800,581 @@ input, select, textarea {
     grid-column: 1 / -1;
   }
 }
+
+/* === Microinterações & Botões em Tons Pastéis da Marca Cuida e Amor === */
+@keyframes softSlideUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes modalPopIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.primary,
+.secondary,
+.icon-button,
+.btn-pastel-confirm,
+.btn-pastel-reschedule,
+.btn-pastel-warn,
+.btn-pastel-cancel,
+.danger-ghost-btn {
+  transition: transform .16s cubic-bezier(.16, 1, .3, 1), background .16s ease, border-color .16s ease, box-shadow .16s ease, color .16s ease !important;
+}
+.primary:hover:not(:disabled),
+.secondary:hover:not(:disabled),
+.icon-button:hover:not(:disabled),
+.btn-pastel-confirm:hover:not(:disabled),
+.btn-pastel-reschedule:hover:not(:disabled),
+.btn-pastel-warn:hover:not(:disabled),
+.btn-pastel-cancel:hover:not(:disabled),
+.danger-ghost-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled),
+.icon-button:active:not(:disabled),
+.btn-pastel-confirm:active:not(:disabled),
+.btn-pastel-reschedule:active:not(:disabled),
+.btn-pastel-warn:active:not(:disabled),
+.btn-pastel-cancel:active:not(:disabled),
+.danger-ghost-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+.booking-modal,
+.summary-modal {
+  animation: modalPopIn .2s cubic-bezier(.16, 1, .3, 1);
+}
+.visit-card,
+.pending-card,
+.access-row,
+.calendar-week-grid,
+.calendar-day-timeline,
+.calendar-list-view {
+  animation: softSlideUp .18s ease-out;
+}
+
+.btn-pastel-confirm,
+.btn-pastel-reschedule,
+.btn-pastel-warn,
+.btn-pastel-cancel {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  border-radius: 9px !important;
+  font-weight: 650 !important;
+  cursor: pointer;
+}
+/* Turquesa pastel Cuida e Amor — Confirmar */
+.btn-pastel-confirm {
+  background: #e6f7fa !important;
+  border: 1px solid #8bd4e2 !important;
+  color: #0e6b78 !important;
+}
+.btn-pastel-confirm:hover:not(:disabled) {
+  background: #d2f1f6 !important;
+  border-color: #6cc5d5 !important;
+  box-shadow: 0 3px 10px rgba(108, 197, 213, .24) !important;
+}
+/* Rosa pastel Cuida e Amor — Remarcar / Editar */
+.btn-pastel-reschedule {
+  background: #fdf0f6 !important;
+  border: 1px solid #f2b7d4 !important;
+  color: #b4286b !important;
+}
+.btn-pastel-reschedule:hover:not(:disabled) {
+  background: #fbe1ee !important;
+  border-color: #e0428c !important;
+  box-shadow: 0 3px 10px rgba(224, 66, 140, .18) !important;
+}
+/* Âmbar pastel — Não realizada / Atenção */
+.btn-pastel-warn {
+  background: #fef6e4 !important;
+  border: 1px solid #f4cb7d !important;
+  color: #9a5b13 !important;
+}
+.btn-pastel-warn:hover:not(:disabled) {
+  background: #fdecc8 !important;
+  border-color: #e6a83c !important;
+  box-shadow: 0 3px 10px rgba(217, 119, 6, .16) !important;
+}
+/* Coral pastel — Cancelar */
+.btn-pastel-cancel {
+  background: #fdecec !important;
+  border: 1px solid #f5b5b5 !important;
+  color: #b91c1c !important;
+}
+.btn-pastel-cancel:hover:not(:disabled) {
+  background: #fbd8d8 !important;
+  border-color: #dc2626 !important;
+  box-shadow: 0 3px 10px rgba(220, 38, 38, .15) !important;
+}
+.btn-pastel-cancel-icon {
+  background: #fdecec !important;
+  border-color: #f5b5b5 !important;
+  color: #b91c1c !important;
+}
+.btn-pastel-cancel-icon:hover:not(:disabled) {
+  background: #fbd8d8 !important;
+  border-color: #dc2626 !important;
+}
+
+/* Botão WhatsApp (somente ícone) */
+.whatsapp-icon-btn {
+  position: relative;
+  background: #eafbf0 !important;
+  border-color: #86efac !important;
+  color: #15803d !important;
+}
+.whatsapp-icon-btn:hover:not(:disabled) {
+  background: #dcfce7 !important;
+  border-color: #22c55e !important;
+  color: #166534 !important;
+  box-shadow: 0 3px 10px rgba(34, 197, 94, .22) !important;
+}
+.whatsapp-icon-btn.was-sent::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #16a34a;
+  box-shadow: 0 0 0 2px #eafbf0;
+}
+
+/* Badges de resposta do cliente e modal de cadastro de telefone */
+.client-reply-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+}
+.client-reply-pill.is-confirmed {
+  background: #e6f7fa;
+  color: #0e6b78;
+}
+.client-reply-pill.is-warning {
+  background: #fef6e4;
+  color: #9a5b13;
+}
+.client-reply-pill.is-rejected {
+  background: #fdecec;
+  color: #b91c1c;
+}
+.visit-client-alert-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #fef6e4;
+  border: 1px solid #f4cb7d;
+  color: #9a5b13;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.visit-client-alert-banner svg {
+  flex-shrink: 0;
+}
+.phone-missing-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #eafbf0;
+  border: 1px solid #a7f3d0;
+  color: #166534;
+}
+.phone-missing-box svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.phone-missing-box strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+.phone-missing-box span {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.phone-target-selector {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.phone-target-selector button {
+  display: grid;
+  gap: 2px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+.phone-target-selector button.active {
+  background: #fdf0f6;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 24%, transparent);
+}
+.phone-target-selector strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+.phone-target-selector small {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* === Página Pública de Confirmação do Cliente (/confirmar/[token]) === */
+.public-confirm-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px 14px;
+  background:
+    radial-gradient(circle at 12% 14%, rgba(224, 66, 140, .10), transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(108, 197, 213, .16), transparent 46%),
+    #f8fafc;
+}
+.public-confirm-card {
+  width: 100%;
+  max-width: 470px;
+  display: grid;
+  gap: 18px;
+  padding: 24px 22px 20px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, .08);
+  animation: modalPopIn .24s cubic-bezier(.16, 1, .3, 1);
+}
+.public-confirm-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.public-confirm-logo-box {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: #fdf0f6;
+  border: 1px solid #f5cbe0;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  flex-shrink: 0;
+}
+.public-confirm-logo-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.public-confirm-brand h1 {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.public-confirm-state {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 28px 10px;
+  color: var(--muted);
+}
+.public-confirm-state.is-error {
+  color: var(--danger);
+}
+.public-confirm-state h2 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: var(--ink);
+}
+.public-visit-summary {
+  display: grid;
+  gap: 12px;
+}
+.public-visit-greeting {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.public-visit-greeting svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--brand);
+}
+.public-visit-details {
+  display: grid;
+  gap: 12px;
+  padding: 15px 16px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+}
+.public-visit-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 0.85fr;
+  gap: 12px;
+}
+.public-visit-details small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  color: var(--subtle);
+}
+.public-visit-details strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.public-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.public-banner.is-error {
+  background: #fdecec;
+  border: 1px solid #f5b5b5;
+  color: #b91c1c;
+}
+.public-banner.is-success {
+  background: #e6f7fa;
+  border: 1px solid #8bd4e2;
+  color: #0e6b78;
+}
+.public-actions-block {
+  display: grid;
+  gap: 10px;
+}
+.public-actions-prompt {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: center;
+}
+.public-btn-confirm,
+.public-btn-reject,
+.public-btn-reject-solid,
+.public-btn-warn-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.public-btn-confirm:active:not(:disabled),
+.public-btn-reject:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.public-btn-confirm {
+  background: linear-gradient(180deg, #5cc0d1 0%, #3aa8bc 100%);
+  border: 1px solid #2e8fa0;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(58, 168, 188, .28);
+}
+.public-btn-confirm:hover:not(:disabled) {
+  background: linear-gradient(180deg, #4db4c6 0%, #2f98ab 100%);
+}
+.public-btn-reject {
+  background: #fdecec;
+  border: 1px solid #f5b5b5;
+  color: #b91c1c;
+}
+.public-btn-reject:hover:not(:disabled) {
+  background: #fbd8d8;
+}
+.public-btn-reject-solid {
+  background: #dc2626;
+  border: 1px solid #b91c1c;
+  color: #ffffff;
+}
+.public-btn-warn-solid {
+  background: #d97706;
+  border: 1px solid #b45309;
+  color: #ffffff;
+}
+.public-reason-form {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #fafbfc;
+}
+.public-reason-form h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink);
+}
+.public-reason-form p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.public-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.public-reason-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 14px;
+  resize: vertical;
+}
+.public-reason-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+}
+.public-contact-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #fef6e4;
+  border: 1px solid #f4cb7d;
+  color: #8a5010;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.public-contact-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.public-status-box {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 20px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+}
+.public-status-box.is-confirmed {
+  background: #e6f7fa;
+  border-color: #8bd4e2;
+  color: #0e6b78;
+}
+.public-status-box.is-warning {
+  background: #fef6e4;
+  border-color: #f4cb7d;
+  color: #9a5b13;
+}
+.public-status-box.is-cancelled {
+  background: #fdecec;
+  border-color: #f5b5b5;
+  color: #b91c1c;
+}
+.public-status-box.is-neutral {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+  color: #4b5563;
+}
+.public-status-box h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--ink);
+}
+.public-status-box p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.public-reason-saved {
+  display: block;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .75);
+  font-size: 12px;
+  color: var(--ink);
+}
+.public-link-change {
+  margin-top: 6px;
+  padding: 6px 12px;
+  border: 1px solid rgba(14, 107, 120, .25);
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0e6b78;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.public-link-change:hover {
+  background: #fdf0f6;
+  border-color: var(--brand);
+  color: var(--brand-dark);
+}
+.public-confirm-footer {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-size: 12px;
+  color: var(--subtle);
+}
+
+@media (max-width: 520px) {
+  .phone-target-selector {
+    grid-template-columns: 1fr;
+  }
+  .public-visit-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .booking-modal,
+  .summary-modal,
+  .visit-card,
+  .pending-card,
+  .access-row,
+  .public-confirm-card {
+    animation: none !important;
+  }
+}

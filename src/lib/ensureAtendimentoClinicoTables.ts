@@ -28,7 +28,13 @@ export async function ensureAtendimentoClinicoTables() {
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'IniciadoEm' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD IniciadoEm DATETIME2 NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'FinalizadoEm' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD FinalizadoEm DATETIME2 NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'MotivoStatus' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD MotivoStatus NVARCHAR(300) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'TokenConfirmacao' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD TokenConfirmacao NVARCHAR(64) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'RespostaCliente' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD RespostaCliente NVARCHAR(30) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'RespostaClienteEm' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD RespostaClienteEm DATETIME2 NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ConviteWhatsAppEm' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD ConviteWhatsAppEm DATETIME2 NULL;
       END
+      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE Name=N'UX_AtClinVis_TokenConfirmacao' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita'))
+        CREATE UNIQUE INDEX UX_AtClinVis_TokenConfirmacao ON AtendimentoClinicoVisita(TokenConfirmacao) WHERE TokenConfirmacao IS NOT NULL;
       IF OBJECT_ID(N'AtendimentoClinicoEvolucao', N'U') IS NULL
       BEGIN
         CREATE TABLE AtendimentoClinicoEvolucao (

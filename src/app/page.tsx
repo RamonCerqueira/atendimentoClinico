@@ -10,9 +10,11 @@ import IntercurrenceWorkspace from './intercurrence-workspace'
 import AccessWorkspace from './access-workspace'
 import { type CarePlan, type CarePlanDraft } from './care-plan-workspace'
 import { getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, isVisitOverdue } from '@/lib/visitScheduleRules'
+import { buildWhatsAppInviteUrl, formatPhoneForClientesDb } from '@/lib/whatsappInvite'
+import WhatsAppIcon from './whatsapp-icon'
 
 type Patient = { id: number; responsavel_id?: number; nome?: string; razao?: string; cpf_cnpj?: string | null; data_nascimento?: string; sexo?: string; telefone?: string; celular?: string; endereco?: string; bairro?: string; cidade?: string; segmento?: string; status?: string; responsavel_nome?: string; email?: string; patologias?: string; escala_id?: number | null; escala_inicio?: string | null; escala_fim?: string | null; escala_responsavel?: string | null; escala_contratante?: string | null; escala_cuidadores?: { id: number; nome: string }[] }
-type Visit = { VisitaId: number; CodCli: number; NomePaciente?: string; Endereco?: string; Bairro?: string; Cidade?: string; DataHora: string; Status: string; Enfermeira?: string; EnfermeiraCodUsu?: number; IniciadoEm?: string | null; FinalizadoEm?: string | null; MotivoStatus?: string | null }
+type Visit = { VisitaId: number; CodCli: number; NomePaciente?: string; Endereco?: string; Bairro?: string; Cidade?: string; ResponsavelCodCli?: number | null; ResponsavelNome?: string | null; TelefoneWhatsApp?: string | null; TelefoneExibicao?: string | null; TelefoneOrigem?: 'responsavel' | 'paciente' | null; DataHora: string; Status: string; Enfermeira?: string; EnfermeiraCodUsu?: number; IniciadoEm?: string | null; FinalizadoEm?: string | null; MotivoStatus?: string | null; TokenConfirmacao?: string | null; RespostaCliente?: string | null; RespostaClienteEm?: string | null; ConviteWhatsAppEm?: string | null }
 type Nurse = { id: number; nome: string }
 type ActiveScale = { id: number; codCli: number; idoso?: string; contratante?: string; status?: string; dataInicio?: string; dataFim?: string; responsavel?: string | null; cuidadores?: { id: number; nome: string }[] }
 type Evolution = { EvolucaoId: number; CodCli: number; DataHora: string; Enfermeira?: string; PressaoArterial?: string; Spo2?: string; FrequenciaCardiaca?: string; Temperatura?: string; FrequenciaRespiratoria?: string; Hgt?: string; Consciencia?: string; CondicaoGeral?: string; Pele?: string; Observacoes?: string; PossuiLpp?: string; LocalizacaoLpp?: string; GrauLpp?: string; Curativos?: string; Lesoes?: string; Satisfacao?: string; SatisfacaoMonitoramentoSemana?: number | null; SatisfacaoMonitoramentoFimSemana?: number | null; SatisfacaoEquipeManha?: number | null; SatisfacaoEquipeTarde?: number | null; SatisfacaoMonitoramentoComunicacao?: number | null; SatisfacaoSuporteEnfermagem?: number | null; SatisfacaoCuidadoresDia?: number | null; SatisfacaoCuidadoresNoite?: number | null }
@@ -114,6 +116,7 @@ export default function AtendimentoClinico() {
   const [regularizeModal, setRegularizeModal] = useState<{ visit: Visit; status: 'NAO_REALIZADA' | 'CANCELADA' } | null>(null)
   const [regularizeMotivo, setRegularizeMotivo] = useState('')
   const [regularizing, setRegularizing] = useState(false)
+  const [phoneModal, setPhoneModal] = useState<{ visit: Visit; step: 'ask' | 'form'; target: 'responsavel' | 'paciente'; value: string; saving: boolean } | null>(null)
   const [bookingPatient, setBookingPatient] = useState('')
   const [bookingPatients, setBookingPatients] = useState<string[]>([])
   const [bookingNeighborhood, setBookingNeighborhood] = useState('')
@@ -188,14 +191,16 @@ export default function AtendimentoClinico() {
     return () => { current = false; window.clearTimeout(timer) }
   }, [authenticated, bookingDate, bookingNeighborhood, bookingNeighborhoodSearch, bookingOpen, bookingPatientSearch, bookingVisitId])
 
-  const loadVisits = useCallback(async () => {
+  const loadVisits = useCallback(async (silent = false) => {
     const requestId = ++visitsRequestId.current
     const rangeStart = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), -6)
     const rangeEnd = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 7)
     const start = dayKey(rangeStart)
     const end = dayKey(rangeEnd)
-    setVisitsLoading(true)
-    setVisitsError('')
+    if (!silent) {
+      setVisitsLoading(true)
+      setVisitsError('')
+    }
     try {
       const result = await api(`/api/atendimento-clinico/visitas?inicio=${start}&fim=${end}`)
       if (requestId !== visitsRequestId.current) return
@@ -204,10 +209,10 @@ export default function AtendimentoClinico() {
     } catch (cause) {
       if (requestId !== visitsRequestId.current) return
       const message = cause instanceof Error ? cause.message : 'Não foi possível carregar as visitas.'
-      setVisitsError(message)
+      if (!silent) setVisitsError(message)
       throw cause
     } finally {
-      if (requestId === visitsRequestId.current) setVisitsLoading(false)
+      if (!silent && requestId === visitsRequestId.current) setVisitsLoading(false)
     }
   }, [calendarMonth])
 
@@ -676,13 +681,23 @@ export default function AtendimentoClinico() {
     setBookingTime(chosenDate.time)
   }
 
+  useEffect(() => {
+    if (!authenticated || view !== 'agenda') return
+    const interval = window.setInterval(() => {
+      if (document.hidden) return
+      void loadVisits(true).catch(() => undefined)
+      void loadNotifications().catch(() => undefined)
+    }, 30_000)
+    return () => window.clearInterval(interval)
+  }, [authenticated, view, loadVisits, loadNotifications])
+
   function openNotification(item: ClinicalNotification) {
     setNotificationsOpen(false)
     if (item.type === 'incident') {
       setView('intercorrencias')
       return
     }
-    if (item.type === 'overdue' || item.overdueVisit) {
+    if (item.type === 'overdue' || item.type === 'client_request' || item.overdueVisit) {
       const date = new Date(`${item.date}T12:00:00`)
       setCalendarMonth(new Date(date.getFullYear(), date.getMonth(), 1))
       setSelectedDate(item.date)
@@ -712,6 +727,90 @@ export default function AtendimentoClinico() {
     setRegularizeModal({ visit, status })
     setRegularizeMotivo('')
     setError('')
+  }
+
+  async function dispatchWhatsAppInvite(visit: Visit, phoneWaOverride?: string) {
+    const phoneWa = phoneWaOverride || visit.TelefoneWhatsApp
+    if (!phoneWa) {
+      setPhoneModal({
+        visit,
+        step: 'ask',
+        target: visit.ResponsavelCodCli ? 'responsavel' : 'paciente',
+        value: '',
+        saving: false,
+      })
+      return
+    }
+
+    const origin = window.location.origin
+    if (visit.TokenConfirmacao) {
+      const url = buildWhatsAppInviteUrl({
+        phoneWa,
+        responsibleName: visit.ResponsavelNome,
+        patientName: visit.NomePaciente,
+        dataHora: visit.DataHora,
+        nurseName: visit.Enfermeira,
+        confirmUrl: `${origin}/confirmar/${visit.TokenConfirmacao}`,
+      })
+      window.open(url, '_blank', 'noopener,noreferrer')
+      api(`/api/atendimento-clinico/visitas/${visit.VisitaId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ acao: 'convite_whatsapp' }),
+      })
+        .then(() => loadVisits(true))
+        .catch(() => undefined)
+      return
+    }
+
+    try {
+      const res = await api(`/api/atendimento-clinico/visitas/${visit.VisitaId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ acao: 'convite_whatsapp' }),
+      })
+      const token = String(res.token || '')
+      if (!token) throw new Error('Não foi possível gerar o link de confirmação.')
+      const url = buildWhatsAppInviteUrl({
+        phoneWa,
+        responsibleName: visit.ResponsavelNome,
+        patientName: visit.NomePaciente,
+        dataHora: visit.DataHora,
+        nurseName: visit.Enfermeira,
+        confirmUrl: `${origin}/confirmar/${token}`,
+      })
+      window.open(url, '_blank', 'noopener,noreferrer')
+      await loadVisits(true).catch(() => undefined)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível preparar a mensagem de WhatsApp.')
+    }
+  }
+
+  async function saveMissingPhoneAndOpenWhatsApp(event: React.FormEvent) {
+    event.preventDefault()
+    if (!phoneModal) return
+    const formatted = formatPhoneForClientesDb(phoneModal.value)
+    if (!formatted) {
+      setError('Informe um telefone válido com DDD (10 ou 11 dígitos, ex.: 71 99999-9999).')
+      return
+    }
+    const targetCodCli = phoneModal.target === 'responsavel' && phoneModal.visit.ResponsavelCodCli
+      ? phoneModal.visit.ResponsavelCodCli
+      : phoneModal.visit.CodCli
+    setPhoneModal(current => current ? { ...current, saving: true } : null)
+    setError('')
+    try {
+      const saved = await api(`/api/pacientes/${targetCodCli}/telefone`, {
+        method: 'PATCH',
+        body: JSON.stringify({ telefone: phoneModal.value }),
+      })
+      const visitTarget = phoneModal.visit
+      setPhoneModal(null)
+      setNotice(`Telefone ${saved.telefoneExibicao || formatted} salvo no cadastro.`)
+      await loadVisits(true).catch(() => undefined)
+      await dispatchWhatsAppInvite(visitTarget, saved.telefoneWhatsApp)
+    } catch (e) {
+      setPhoneModal(current => current ? { ...current, saving: false } : null)
+      setError(e instanceof Error ? e.message : 'Não foi possível salvar o telefone no cadastro.')
+    }
   }
 
   async function submitRegularization(event: React.FormEvent) {
@@ -843,21 +942,22 @@ export default function AtendimentoClinico() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (regularizeModal) setRegularizeModal(null)
+      if (phoneModal) setPhoneModal(null)
+      else if (regularizeModal) setRegularizeModal(null)
       else if (completedSummary) setCompletedSummary('')
       else if (bookingOpen) { setBookingOpen(false); setBookingVisitId(null) }
       else if (notificationsOpen) setNotificationsOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [regularizeModal, completedSummary, bookingOpen, notificationsOpen])
+  }, [phoneModal, regularizeModal, completedSummary, bookingOpen, notificationsOpen])
 
   if (authenticated === null) return <main className="loading"><span className="spinner" />Conectando ao Cuida e Amor…</main>
   if (!authenticated) return <main className="login-shell"><section className="login-art"><div className="brand-lockup login-art-brand"><div className="login-art-logo-card"><img src="/logo01.svg" alt="Cuida e Amor" className="login-art-logo-img" /></div><div><strong>Cuida e Amor</strong><span>cuidado que conecta</span></div></div><div className="art-copy"><span className="eyebrow light">ATENDIMENTO CLÍNICO</span><h1>Um cuidado melhor começa com uma boa informação.</h1><p>Agenda, contexto do paciente e evolução clínica em um só lugar.</p></div><div className="art-foot">Cuidado com presença. Informação com propósito.</div><div className="art-orb orb-one" /><div className="art-orb orb-two" /></section><section className="login-panel"><form onSubmit={signIn} className="login-card"><div className="login-card-logo-wrap"><img src="/logo01.svg" alt="Cuida e Amor" className="login-card-logo-img" /></div><span className="eyebrow">ÁREA DA ENFERMAGEM</span><h2>Bem-vinda de volta</h2><p className="muted">Entre com seu acesso do sistema Cuida e Amor.</p>{loginError && <div className="alert error">{loginError}</div>}<label className="field-label" htmlFor="email">E-mail ou usuário</label><input id="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="seu.usuario@cuidaeamor.com.br" required /><label className="field-label" htmlFor="password">Senha</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Digite sua senha" required /><button className="primary wide" disabled={loginBusy}>{loginBusy ? 'Entrando…' : 'Entrar no atendimento'}<ChevronRight size={18} /></button><div className="secure-note"><ShieldCheck size={15} /> Acesso seguro vinculado ao seu usuário Cuida e Amor</div></form><div className="login-help">Precisa de ajuda? Fale com a administração.</div></section></main>
 
   return <main className="app-shell">
     <aside className="sidebar"><a className="brand-lockup sidebar-brand" href="#agenda" onClick={event => { event.preventDefault(); setView('agenda') }}><div className="sidebar-logo-badge"><img src="/logo01.svg" alt="Cuida e Amor" className="sidebar-logo-img" /></div><div><strong>Cuida e Amor</strong><span>ATENDIMENTO CLÍNICO</span></div></a><div className="side-section-label">ESPAÇO DE TRABALHO</div><nav className="main-nav">{navigation.map(item => { const count = item.key === 'agenda' ? dayVisits.filter(v => v.Status !== 'CANCELADA').length : item.key === 'pendencias' ? notifications.length : 0; return <button key={item.key} className={`nav-item ${view === item.key ? 'active' : ''}`} onClick={() => { setView(item.key as 'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos'); setNotice(''); setError('') }} title={item.label}><span className="nav-icon-box"><item.icon size={19} strokeWidth={1.9} />{count > 0 && <span className="nav-badge-mobile">{count > 99 ? '99+' : count}</span>}</span><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count nav-count-desktop">{count}</span>}</button> })}</nav><div className="sidebar-note"><div className="note-icon"><Activity size={17} /></div><div><strong>Registre cada cuidado</strong><span>O histórico do paciente fica reunido em sua ficha.</span></div></div><div className="side-user"><div className="avatar user-avatar">{initials(user?.nome || 'EN')}</div><div className="side-user-copy"><strong>{user?.nome || 'Equipe clínica'}</strong><span>{isAdmin ? 'Acesso administrativo' : 'Equipe de enfermagem'}</span></div><button className="icon-button signout" title="Sair" onClick={signOut}><LogOut size={17} /></button></div></aside>
-    <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida e Amor" className="topbar-logo-img inline-block" /><span className="hidden sm:inline">Cuida e Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'acessos' ? 'Acessos' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'overdue' ? <AlertTriangle size={16} /> : item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
+    <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida e Amor" className="topbar-logo-img inline-block" /><span className="hidden sm:inline">Cuida e Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'acessos' ? 'Acessos' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'overdue' ? <AlertTriangle size={16} /> : item.type === 'client_request' ? <BellRing size={16} /> : item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
       <div className="content-area">
         {!isOnline && <div className="connection-banner" role="status"><WifiOff size={18} /><div><strong>Sem conexão com a internet</strong><span>Agenda e registros clínicos precisam de conexão. O formulário não será salvo offline.</span></div></div>}
         {(notice || error) && <div className={`toast ${error ? 'toast-error' : ''}`} role={error ? 'alert' : 'status'}>{error ? <X size={16} /> : <Check size={16} />}{error || notice}<button onClick={() => { setNotice(''); setError('') }} aria-label="Fechar"><X size={15} /></button></div>}
@@ -907,6 +1007,7 @@ export default function AtendimentoClinico() {
                 onStartVisit={id => void startVisit(id)}
                 onRescheduleVisit={openReschedule}
                 onRegularizeVisit={openRegularizeModal}
+                onWhatsAppVisit={visit => void dispatchWhatsAppInvite(visit)}
                 onDeleteVisit={visit => void deleteVisit(visit)}
               />
             </div>
@@ -960,12 +1061,22 @@ export default function AtendimentoClinico() {
                               <span className="neighborhood-badge">{neighborhoodLabel(visit.Bairro)}</span>
                               <span className="visit-meta-item">#{visit.CodCli}</span>
                               {isAdmin && visit.Enfermeira && <span className="visit-meta-item"><UserRound size={12} />{visit.Enfermeira}</span>}
+                              {visit.RespostaCliente === 'CONFIRMADA' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-confirmed"><Check size={11} />Confirmada pelo cliente</span>}
+                              {visit.RespostaCliente === 'SOLICITOU_ALTERACAO' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-warning"><AlertTriangle size={11} />Cliente pediu alteração</span>}
+                              {visit.RespostaCliente === 'REJEITADA' && visit.Status === 'CANCELADA' && <span className="client-reply-pill is-rejected"><X size={11} />Recusada pelo cliente</span>}
                             </div>
 
                             {overdue && (
                               <div className="visit-overdue-banner" role="status">
                                 <AlertTriangle size={14} />
                                 <span>Horário vencido — é obrigatório <strong>remarcar</strong>, marcar como <strong>não realizada</strong> ou <strong>cancelar</strong>.</span>
+                              </div>
+                            )}
+
+                            {!overdue && visit.RespostaCliente === 'SOLICITOU_ALTERACAO' && visit.Status === 'CONFIRMADA' && (
+                              <div className="visit-client-alert-banner" role="status">
+                                <BellRing size={14} />
+                                <span>Cliente solicitou remarcação ou cancelamento pelo link. A visita segue confirmada até você remarcar ou cancelar.</span>
                               </div>
                             )}
 
@@ -985,17 +1096,28 @@ export default function AtendimentoClinico() {
                               <div className="visit-card-actions">
                                 {overdue ? (
                                   <>
-                                    <button type="button" className="primary small" onClick={() => openReschedule(visit)}><Pencil size={13} />Remarcar</button>
-                                    <button type="button" className="secondary small" onClick={() => openRegularizeModal(visit, 'NAO_REALIZADA')}>Não realizada</button>
-                                    <button type="button" className="secondary small" onClick={() => openRegularizeModal(visit, 'CANCELADA')}>Cancelar</button>
+                                    <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)}><Pencil size={13} />Remarcar</button>
+                                    <button type="button" className="btn-pastel-warn small" onClick={() => openRegularizeModal(visit, 'NAO_REALIZADA')}>Não realizada</button>
+                                    <button type="button" className="btn-pastel-cancel small" onClick={() => openRegularizeModal(visit, 'CANCELADA')}>Cancelar</button>
                                   </>
                                 ) : (
                                   <>
-                                    {visit.Status === 'PENDENTE' && <button type="button" className="secondary small" onClick={() => void updateVisit(visit.VisitaId, 'CONFIRMADA')}>Confirmar</button>}
+                                    {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && (
+                                      <button
+                                        type="button"
+                                        className={`icon-button whatsapp-icon-btn ${visit.ConviteWhatsAppEm ? 'was-sent' : ''}`}
+                                        title={visit.TelefoneExibicao ? `Enviar confirmação no WhatsApp (${visit.TelefoneExibicao})` : 'Enviar confirmação no WhatsApp (telefone não cadastrado)'}
+                                        aria-label="Enviar confirmação no WhatsApp"
+                                        onClick={() => void dispatchWhatsAppInvite(visit)}
+                                      >
+                                        <WhatsAppIcon size={16} />
+                                      </button>
+                                    )}
+                                    {visit.Status === 'PENDENTE' && <button type="button" className="btn-pastel-confirm small" onClick={() => void updateVisit(visit.VisitaId, 'CONFIRMADA')}>Confirmar</button>}
                                     {visit.Status === 'CONFIRMADA' && <button type="button" className="primary small" onClick={() => void startVisit(visit.VisitaId)}>Iniciar atendimento</button>}
                                     {visit.Status === 'EM_ATENDIMENTO' && <button type="button" className="primary small" onClick={() => selectPatient(visit.CodCli, visit.VisitaId)}>Registrar evolução</button>}
-                                    {['PENDENTE', 'CONFIRMADA', 'NAO_REALIZADA'].includes(visit.Status) && <button type="button" className="secondary small" onClick={() => openReschedule(visit)} title="Remarcar visita"><Pencil size={13} />Remarcar</button>}
-                                    {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && <button type="button" className="icon-button" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => openRegularizeModal(visit, 'CANCELADA')}><X size={16} /></button>}
+                                    {['PENDENTE', 'CONFIRMADA', 'NAO_REALIZADA'].includes(visit.Status) && <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)} title="Remarcar visita"><Pencil size={13} />Remarcar</button>}
+                                    {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && <button type="button" className="icon-button btn-pastel-cancel-icon" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => openRegularizeModal(visit, 'CANCELADA')}><X size={16} /></button>}
                                     {visit.Status === 'REALIZADA' && <button type="button" className="secondary small" onClick={() => selectPatient(visit.CodCli)}>Ver prontuário</button>}
                                   </>
                                 )}
@@ -1036,6 +1158,85 @@ export default function AtendimentoClinico() {
       {view === 'acessos' && isAdmin && <AccessWorkspace onAccessChanged={() => { void loadVisits().catch(() => undefined) }} />}
       </div>
     </section>
+    {phoneModal && (
+      <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !phoneModal.saving) setPhoneModal(null) }}>
+        <section className="booking-modal phone-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="phone-modal-title">
+          <div className="modal-header">
+            <div>
+              <span className="eyebrow">WHATSAPP DO CLIENTE</span>
+              <h2 id="phone-modal-title">{phoneModal.step === 'ask' ? 'Telefone não cadastrado' : 'Cadastrar WhatsApp'}</h2>
+              <p>{phoneModal.visit.NomePaciente || `Idoso #${phoneModal.visit.CodCli}`}{phoneModal.visit.ResponsavelNome ? ` · Resp.: ${phoneModal.visit.ResponsavelNome}` : ''}</p>
+            </div>
+            <button type="button" className="icon-button" onClick={() => !phoneModal.saving && setPhoneModal(null)} aria-label="Fechar"><X size={18} /></button>
+          </div>
+          {phoneModal.step === 'ask' ? (
+            <div className="access-modal-form">
+              <div className="phone-missing-box">
+                <WhatsAppIcon size={22} />
+                <div>
+                  <strong>Nenhum telefone válido foi encontrado no cadastro.</strong>
+                  <span>Deseja cadastrar o número agora para atualizar a ficha e já enviar a confirmação pelo WhatsApp?</span>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="secondary" onClick={() => setPhoneModal(null)}>Não</button>
+                <button type="button" className="primary" onClick={() => setPhoneModal(current => current ? { ...current, step: 'form' } : null)}>
+                  <Check size={16} />Sim, cadastrar telefone
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={saveMissingPhoneAndOpenWhatsApp} className="access-modal-form">
+              {phoneModal.visit.ResponsavelCodCli && (
+                <div className="phone-target-selector" role="radiogroup" aria-label="Salvar telefone em qual cadastro">
+                  <button
+                    type="button"
+                    className={phoneModal.target === 'responsavel' ? 'active' : ''}
+                    onClick={() => setPhoneModal(current => current ? { ...current, target: 'responsavel' } : null)}
+                  >
+                    <strong>Responsável / Contratante</strong>
+                    <small>{phoneModal.visit.ResponsavelNome || `#${phoneModal.visit.ResponsavelCodCli}`}</small>
+                  </button>
+                  <button
+                    type="button"
+                    className={phoneModal.target === 'paciente' ? 'active' : ''}
+                    onClick={() => setPhoneModal(current => current ? { ...current, target: 'paciente' } : null)}
+                  >
+                    <strong>Cadastro do Idoso</strong>
+                    <small>{phoneModal.visit.NomePaciente || `#${phoneModal.visit.CodCli}`}</small>
+                  </button>
+                </div>
+              )}
+              <label className="input-field">
+                <span>WhatsApp com DDD *</span>
+                <input
+                  id="missing-phone-input"
+                  type="tel"
+                  inputMode="tel"
+                  autoFocus
+                  value={phoneModal.value}
+                  onChange={e => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 11)
+                    let masked = digits
+                    if (digits.length > 7) masked = `${digits.slice(0, 2)} ${digits.slice(2, 7)}-${digits.slice(7)}`
+                    else if (digits.length > 2) masked = `${digits.slice(0, 2)} ${digits.slice(2)}`
+                    setPhoneModal(current => current ? { ...current, value: masked } : null)
+                  }}
+                  placeholder="Ex.: 71 99999-9999"
+                  required
+                />
+              </label>
+              <div className="modal-footer">
+                <button type="button" className="secondary" disabled={phoneModal.saving} onClick={() => setPhoneModal(null)}>Cancelar</button>
+                <button type="submit" className="primary" disabled={phoneModal.saving}>
+                  <WhatsAppIcon size={15} />{phoneModal.saving ? 'Salvando…' : 'Salvar e abrir WhatsApp'}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      </div>
+    )}
     {regularizeModal && (
       <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setRegularizeModal(null) }}>
         <section className="booking-modal" role="dialog" aria-modal="true" aria-labelledby="regularize-title">

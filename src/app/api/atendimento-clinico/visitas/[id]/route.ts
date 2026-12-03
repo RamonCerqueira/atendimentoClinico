@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
@@ -14,6 +15,28 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const body = await request.json()
     if (!Number.isInteger(id)) {
       return NextResponse.json({ sucesso: false, mensagem: 'Atualização inválida' }, { status: 400 })
+    }
+    if (body.acao === 'convite_whatsapp') {
+      const userId = Number(request.headers.get('x-user-id'))
+      const visits = await prisma.$queryRaw<Array<{ VisitaId: number; CodCli: number; EnfermeiraCodUsu: number; TokenConfirmacao: string | null }>>`
+        SELECT TOP 1 VisitaId, CodCli, EnfermeiraCodUsu, TokenConfirmacao FROM AtendimentoClinicoVisita WHERE VisitaId = ${id}
+      `
+      const visit = visits[0]
+      if (!visit) return NextResponse.json({ sucesso: false, mensagem: 'Visita não encontrada' }, { status: 404 })
+      if (!hasPrivilegedAccess(request) && Number(visit.EnfermeiraCodUsu) !== userId) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Você só pode enviar convites das suas próprias visitas' }, { status: 403 })
+      }
+      const token = visit.TokenConfirmacao || randomBytes(16).toString('hex')
+      await prisma.$executeRaw`
+        UPDATE AtendimentoClinicoVisita
+        SET TokenConfirmacao = ${token}, ConviteWhatsAppEm = SYSUTCDATETIME()
+        WHERE VisitaId = ${id}
+      `
+      await prisma.$executeRaw`
+        INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
+        VALUES (${userId}, N'VISITA_CONVITE_WHATSAPP', N'VISITA', ${String(id)}, ${Number(visit.CodCli)}, N'Link de confirmação gerado/enviado via WhatsApp')
+      `
+      return NextResponse.json({ sucesso: true, token })
     }
     if (body.dataHora !== undefined) {
       const dataHora = new Date(body.dataHora)
@@ -46,7 +69,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         if (conflicts.length) return false
         await transaction.$executeRaw`
           UPDATE AtendimentoClinicoVisita
-          SET DataHora = ${dataHora}, Status = ${nextStatus}, IniciadoEm = NULL, FinalizadoEm = NULL, MotivoStatus = NULL
+          SET DataHora = ${dataHora}, Status = ${nextStatus}, IniciadoEm = NULL, FinalizadoEm = NULL,
+              MotivoStatus = NULL, RespostaCliente = NULL, RespostaClienteEm = NULL, ConviteWhatsAppEm = NULL
           WHERE VisitaId = ${id}
         `
         await transaction.$executeRaw`
@@ -104,7 +128,12 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     } else {
       return NextResponse.json({ sucesso: false, mensagem: 'Esta visita não permite essa alteração de status.' }, { status: 400 })
     }
-    await prisma.$executeRaw`UPDATE AtendimentoClinicoVisita SET Status = ${status}, MotivoStatus = ${motivo} WHERE VisitaId = ${id}`
+    await prisma.$executeRaw`
+      UPDATE AtendimentoClinicoVisita
+      SET Status = ${status}, MotivoStatus = ${motivo},
+          RespostaCliente = CASE WHEN ${status} IN (N'CANCELADA', N'NAO_REALIZADA') AND RespostaCliente = N'SOLICITOU_ALTERACAO' THEN N'ATENDIDA_SOLICITACAO' ELSE RespostaCliente END
+      WHERE VisitaId = ${id}
+    `
     const userId = Number(request.headers.get('x-user-id'))
     const auditAction = status === 'CONFIRMADA' ? 'VISITA_CONFIRMADA' : status === 'NAO_REALIZADA' ? 'VISITA_NAO_REALIZADA' : 'VISITA_CANCELADA'
     await prisma.$executeRaw`

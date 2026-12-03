@@ -1,8 +1,10 @@
+import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
 import { hasScaleForPatientOnDate, isValidDateKey } from '@/lib/clinicalPatientEligibility'
+import { pickBestVisitPhone } from '@/lib/whatsappInvite'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -22,23 +24,62 @@ export async function GET(request: NextRequest) {
     }
     const rows = await prisma.$queryRaw<any[]>`
       SELECT v.VisitaId, v.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente,
-        c.Endereco, c.Bairro, c.Cidade, v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.Status,
-        v.IniciadoEm, v.FinalizadoEm, v.MotivoStatus
+        c.Endereco, c.Bairro, c.Cidade, c.Tel AS CliTel, c.Tel2 AS CliTel2,
+        c.CodCli1 AS ResponsavelCodCli, COALESCE(resp.Cliente, resp.Razao) AS ResponsavelNome,
+        resp.Tel AS RespTel, resp.Tel2 AS RespTel2,
+        v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.Status,
+        v.IniciadoEm, v.FinalizadoEm, v.MotivoStatus,
+        v.TokenConfirmacao, v.RespostaCliente, v.RespostaClienteEm, v.ConviteWhatsAppEm
       FROM AtendimentoClinicoVisita v
       LEFT JOIN CLIENTEs c ON c.CodCli = v.CodCli
+      LEFT JOIN CLIENTEs resp ON resp.CodCli = c.CodCli1
       LEFT JOIN Senha s ON s.CodUsu = v.EnfermeiraCodUsu
       WHERE v.DataHora >= CAST(${start} AS date)
         AND v.DataHora < DATEADD(day, 1, CAST(${end} AS date))
         AND (${isAdmin ? 1 : 0} = 1 OR v.EnfermeiraCodUsu = ${userId})
       ORDER BY v.DataHora ASC
     `
+    const visitas = rows.map(row => {
+      const resolved = pickBestVisitPhone({
+        codCli: Number(row.CodCli),
+        cliTel: row.CliTel,
+        cliTel2: row.CliTel2,
+        respCodCli: row.ResponsavelCodCli ? Number(row.ResponsavelCodCli) : null,
+        respTel: row.RespTel,
+        respTel2: row.RespTel2,
+      })
+      return {
+        VisitaId: Number(row.VisitaId),
+        CodCli: Number(row.CodCli),
+        NomePaciente: row.NomePaciente,
+        Endereco: row.Endereco,
+        Bairro: row.Bairro,
+        Cidade: row.Cidade,
+        ResponsavelCodCli: row.ResponsavelCodCli ? Number(row.ResponsavelCodCli) : null,
+        ResponsavelNome: row.ResponsavelNome || null,
+        TelefoneWhatsApp: resolved?.phoneWa || null,
+        TelefoneExibicao: resolved?.phoneDisplay || null,
+        TelefoneOrigem: resolved?.source || null,
+        EnfermeiraCodUsu: Number(row.EnfermeiraCodUsu),
+        Enfermeira: row.Enfermeira,
+        DataHora: row.DataHora,
+        Status: row.Status,
+        IniciadoEm: row.IniciadoEm,
+        FinalizadoEm: row.FinalizadoEm,
+        MotivoStatus: row.MotivoStatus,
+        TokenConfirmacao: row.TokenConfirmacao || null,
+        RespostaCliente: row.RespostaCliente || null,
+        RespostaClienteEm: row.RespostaClienteEm || null,
+        ConviteWhatsAppEm: row.ConviteWhatsAppEm || null,
+      }
+    })
     const enfermeiras = await prisma.$queryRaw<Array<{ CodUsu: number; Usuario: string | null }>>`
       SELECT CodUsu, Usuario FROM Senha
       WHERE (UPPER(LTRIM(RTRIM(ISNULL(Op106, '')))) = 'X' OR AtendimentoClinico = 1)
       ORDER BY Usuario
     `
     return NextResponse.json(
-      { sucesso: true, visitas: rows, enfermeiras: enfermeiras.map(user => ({ id: user.CodUsu, nome: user.Usuario || `Usuário ${user.CodUsu}` })) },
+      { sucesso: true, visitas, enfermeiras: enfermeiras.map(user => ({ id: user.CodUsu, nome: user.Usuario || `Usuário ${user.CodUsu}` })) },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     )
   } catch (error) {
@@ -86,10 +127,11 @@ export async function POST(request: NextRequest) {
           AND DataHora > DATEADD(second, -5400, ${dataHora}) AND DataHora < DATEADD(second, 5400, ${dataHora})
       `
       if (conflicts.length) return { conflict: true as const, visit: null }
+      const token = randomBytes(16).toString('hex')
       const inserted = await transaction.$queryRaw<any[]>`
-        INSERT INTO AtendimentoClinicoVisita (CodCli, EnfermeiraCodUsu, DataHora)
-        OUTPUT INSERTED.VisitaId, INSERTED.CodCli, INSERTED.DataHora, INSERTED.Status
-        VALUES (${codCli}, ${enfermeiraCodUsu}, ${dataHora})
+        INSERT INTO AtendimentoClinicoVisita (CodCli, EnfermeiraCodUsu, DataHora, TokenConfirmacao)
+        OUTPUT INSERTED.VisitaId, INSERTED.CodCli, INSERTED.DataHora, INSERTED.Status, INSERTED.TokenConfirmacao
+        VALUES (${codCli}, ${enfermeiraCodUsu}, ${dataHora}, ${token})
       `
       await transaction.$executeRaw`
         INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli)

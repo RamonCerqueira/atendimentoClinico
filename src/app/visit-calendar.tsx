@@ -8,6 +8,7 @@ import {
 import {
   getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, isVisitOverdue,
 } from '@/lib/visitScheduleRules'
+import WhatsAppIcon from './whatsapp-icon'
 
 export type CalendarViewMode = 'month' | 'week' | 'day' | 'list'
 
@@ -20,9 +21,18 @@ export type CalendarVisit = {
   Endereco?: string
   Bairro?: string
   Cidade?: string
+  ResponsavelCodCli?: number | null
+  ResponsavelNome?: string | null
+  TelefoneWhatsApp?: string | null
+  TelefoneExibicao?: string | null
+  TelefoneOrigem?: 'responsavel' | 'paciente' | null
   Enfermeira?: string
   EnfermeiraCodUsu?: number
   MotivoStatus?: string | null
+  TokenConfirmacao?: string | null
+  RespostaCliente?: string | null
+  RespostaClienteEm?: string | null
+  ConviteWhatsAppEm?: string | null
 }
 
 const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -79,6 +89,7 @@ export default function VisitCalendar({
   onStartVisit,
   onRescheduleVisit,
   onRegularizeVisit,
+  onWhatsAppVisit,
   onDeleteVisit,
 }: {
   month: Date
@@ -104,6 +115,7 @@ export default function VisitCalendar({
   onStartVisit: (visitId: number) => void
   onRescheduleVisit: (visit: CalendarVisit) => void
   onRegularizeVisit: (visit: CalendarVisit, targetStatus: 'NAO_REALIZADA' | 'CANCELADA') => void
+  onWhatsAppVisit: (visit: CalendarVisit) => void
   onDeleteVisit: (visit: CalendarVisit) => void
 }) {
   const [draggingVisit, setDraggingVisit] = useState<number | null>(null)
@@ -203,20 +215,31 @@ export default function VisitCalendar({
     if (overdue) {
       return (
         <>
-          <button type="button" className="primary small" onClick={() => onRescheduleVisit(visit)}><Pencil size={13} />Remarcar</button>
-          <button type="button" className="secondary small" onClick={() => onRegularizeVisit(visit, 'NAO_REALIZADA')}>Não realizada</button>
-          <button type="button" className="secondary small" onClick={() => onRegularizeVisit(visit, 'CANCELADA')}>Cancelar</button>
+          <button type="button" className="btn-pastel-reschedule small" onClick={() => onRescheduleVisit(visit)}><Pencil size={13} />Remarcar</button>
+          <button type="button" className="btn-pastel-warn small" onClick={() => onRegularizeVisit(visit, 'NAO_REALIZADA')}>Não realizada</button>
+          <button type="button" className="btn-pastel-cancel small" onClick={() => onRegularizeVisit(visit, 'CANCELADA')}>Cancelar</button>
           {canDelete && <button type="button" className="icon-button danger-icon-btn" title="Excluir registro" aria-label="Excluir registro" onClick={() => onDeleteVisit(visit)}><Trash2 size={14} /></button>}
         </>
       )
     }
     return (
       <>
-        {visit.Status === 'PENDENTE' && <button type="button" className="secondary small" onClick={() => onConfirmVisit(visit.VisitaId)}>Confirmar</button>}
+        {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && (
+          <button
+            type="button"
+            className={`icon-button whatsapp-icon-btn ${visit.ConviteWhatsAppEm ? 'was-sent' : ''}`}
+            title={visit.TelefoneExibicao ? `Enviar confirmação via WhatsApp (${visit.TelefoneExibicao})` : 'Enviar confirmação via WhatsApp (telefone não cadastrado)'}
+            aria-label="Enviar confirmação via WhatsApp"
+            onClick={() => onWhatsAppVisit(visit)}
+          >
+            <WhatsAppIcon size={16} />
+          </button>
+        )}
+        {visit.Status === 'PENDENTE' && <button type="button" className="btn-pastel-confirm small" onClick={() => onConfirmVisit(visit.VisitaId)}>Confirmar</button>}
         {visit.Status === 'CONFIRMADA' && <button type="button" className="primary small" onClick={() => onStartVisit(visit.VisitaId)}>Iniciar</button>}
         {visit.Status === 'EM_ATENDIMENTO' && <button type="button" className="primary small" onClick={() => onOpenPatient(visit.CodCli, visit.VisitaId)}>Registrar evolução</button>}
-        {['PENDENTE', 'CONFIRMADA', 'NAO_REALIZADA'].includes(visit.Status) && <button type="button" className="secondary small" onClick={() => onRescheduleVisit(visit)}><Pencil size={13} />Remarcar</button>}
-        {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && <button type="button" className="icon-button" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => onRegularizeVisit(visit, 'CANCELADA')}><X size={15} /></button>}
+        {['PENDENTE', 'CONFIRMADA', 'NAO_REALIZADA'].includes(visit.Status) && <button type="button" className="btn-pastel-reschedule small" onClick={() => onRescheduleVisit(visit)}><Pencil size={13} />Remarcar</button>}
+        {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && <button type="button" className="icon-button btn-pastel-cancel-icon" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => onRegularizeVisit(visit, 'CANCELADA')}><X size={15} /></button>}
         {visit.Status === 'REALIZADA' && <button type="button" className="secondary small" onClick={() => onOpenPatient(visit.CodCli)}>Prontuário</button>}
         {canDelete && <button type="button" className="icon-button danger-icon-btn" title="Excluir registro" aria-label="Excluir registro" onClick={() => onDeleteVisit(visit)}><Trash2 size={14} /></button>}
       </>

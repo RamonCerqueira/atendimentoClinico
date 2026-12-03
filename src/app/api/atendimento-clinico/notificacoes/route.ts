@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
     const visitsPromise = prisma.$queryRaw<Array<Record<string, any>>>`
       SELECT v.VisitaId, v.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente,
         v.DataHora, v.Status, v.EnfermeiraCodUsu, s.Usuario AS Enfermeira,
+        v.RespostaCliente, v.RespostaClienteEm, v.MotivoStatus,
         e.EvolucaoId
       FROM AtendimentoClinicoVisita v
       LEFT JOIN CLIENTEs c ON c.CodCli = v.CodCli
@@ -29,9 +30,13 @@ export async function GET(request: NextRequest) {
         WHERE ev.VisitaId = v.VisitaId ORDER BY ev.DataHora DESC
       ) e
       WHERE (${isAdmin ? 1 : 0} = 1 OR v.EnfermeiraCodUsu = ${userId})
-        AND v.Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')
-        AND v.DataHora >= DATEADD(day, -30, SYSUTCDATETIME())
-        AND v.DataHora < DATEADD(day, 30, SYSUTCDATETIME())
+        AND (
+          (v.Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')
+            AND v.DataHora >= DATEADD(day, -30, SYSUTCDATETIME())
+            AND v.DataHora < DATEADD(day, 30, SYSUTCDATETIME()))
+          OR (v.Status = N'CANCELADA' AND v.RespostaCliente = N'REJEITADA'
+            AND v.RespostaClienteEm >= DATEADD(day, -7, SYSUTCDATETIME()))
+        )
       ORDER BY v.DataHora ASC
     `
 
@@ -127,6 +132,28 @@ export async function GET(request: NextRequest) {
         nurseName: visit.Enfermeira || 'Equipe clínica',
         dataHora: visit.DataHora,
         date: brazilDateKey(date) || date.toISOString().slice(0, 10),
+      }
+      if (visit.Status === 'CANCELADA' && visit.RespostaCliente === 'REJEITADA') {
+        return [{
+          ...common,
+          id: `client-reject-${visit.VisitaId}`,
+          type: 'client_request',
+          title: 'Visita recusada pelo cliente',
+          detail: visit.MotivoStatus
+            ? `Cliente recusou pelo WhatsApp: ${visit.MotivoStatus}. Avalie remarcar na agenda.`
+            : 'Cliente informou pelo link que não poderá receber. Avalie remarcar na agenda.',
+        }]
+      }
+      if (visit.Status === 'CONFIRMADA' && visit.RespostaCliente === 'SOLICITOU_ALTERACAO') {
+        return [{
+          ...common,
+          id: `client-change-${visit.VisitaId}`,
+          type: 'client_request',
+          title: 'Solicitação de remarcação / cancelamento',
+          detail: visit.MotivoStatus
+            ? `Cliente solicitou alteração após confirmar: ${visit.MotivoStatus}. Faça o cancelamento ou remarcação na agenda.`
+            : 'Cliente pediu remarcação ou cancelamento pelo link. A visita segue confirmada até ação manual na agenda.',
+        }]
       }
       if (isVisitOverdue(String(visit.Status), date, new Date(now))) {
         return [{

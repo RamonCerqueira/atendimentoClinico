@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
 
     const now = Date.now()
     const upcomingLimit = now + 24 * 60 * 60 * 1000
-    const notifications = visits.flatMap(visit => {
+    const rawNotifications = visits.flatMap(visit => {
       const timestamp = new Date(visit.DataHora).getTime()
       const date = new Date(visit.DataHora)
       const common = {
@@ -206,7 +206,67 @@ export async function GET(request: NextRequest) {
       type: 'scale', title: 'Escala próxima do encerramento', detail: `A escala termina em ${new Date(`${String(scale.DataFim).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR')}. Confirme a continuidade do atendimento.`,
     })))
 
-    return NextResponse.json({ sucesso: true, notificacoes: notifications })
+    const priorityMap: Record<string, number> = {
+      client_request: 0,
+      overdue: 1,
+      incident: 2,
+      evolution: 3,
+      draft: 4,
+      scale: 5,
+      confirmation: 6,
+      careplan: 7,
+      upcoming: 8,
+    }
+
+    // Unifica pendências da mesma visita (ou rascunho/alerta do mesmo paciente na mesma data) em 1 card consolidado
+    const grouped = new Map<string, Array<Record<string, any>>>()
+    const visitGroupKeyByPatient = new Map<number, string>()
+
+    for (const item of rawNotifications) {
+      if (Number(item.visitId) > 0 && ['overdue', 'client_request', 'evolution', 'confirmation', 'upcoming'].includes(String(item.type))) {
+        const key = `visit:${item.visitId}`
+        if (!visitGroupKeyByPatient.has(Number(item.patientId))) {
+          visitGroupKeyByPatient.set(Number(item.patientId), key)
+        }
+      }
+    }
+
+    for (const item of rawNotifications) {
+      let key: string
+      if (Number(item.visitId) > 0) {
+        key = `visit:${item.visitId}`
+      } else if (item.type === 'draft' && visitGroupKeyByPatient.has(Number(item.patientId))) {
+        key = visitGroupKeyByPatient.get(Number(item.patientId))!
+      } else if (['draft', 'evolution', 'overdue', 'confirmation', 'client_request'].includes(String(item.type))) {
+        key = `patient:${item.patientId}:${item.date}`
+      } else {
+        key = String(item.id)
+      }
+      grouped.set(key, [...(grouped.get(key) || []), item])
+    }
+
+    const notifications = Array.from(grouped.values()).map(group => {
+      const sorted = [...group].sort(
+        (a, b) => (priorityMap[String(a.type)] ?? 99) - (priorityMap[String(b.type)] ?? 99),
+      )
+      const primary = sorted[0]!
+      const uniqueTypes = Array.from(new Set(sorted.map(entry => String(entry.type))))
+      const motivos = sorted.map(entry => ({
+        id: String(entry.id),
+        type: String(entry.type),
+        title: String(entry.title),
+        detail: String(entry.detail),
+        dataHora: entry.dataHora,
+      }))
+      return {
+        ...primary,
+        overdueVisit: sorted.some(entry => Boolean(entry.overdueVisit) || entry.type === 'overdue'),
+        types: uniqueTypes,
+        motivos,
+      }
+    })
+
+    return NextResponse.json({ sucesso: true, notificacoes: notifications }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
   } catch (error) {
     console.error('Falha ao carregar notificações clínicas', error)
     return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível carregar as notificações' }, { status: 500 })

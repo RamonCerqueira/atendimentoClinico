@@ -4378,3 +4378,193 @@ input, select, textarea {
     animation: none !important;
   }
 }
+
+/* === Pendências Unificadas: Ícones com Tooltip no Hover + Popover no Clique === */
+.pending-list-overflow {
+  overflow: visible !important;
+}
+.pending-card-unified {
+  position: relative;
+  overflow: visible !important;
+}
+.pending-reason-anchor {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pending-reason-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pending-icon-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.pending-icon-trigger {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform .16s cubic-bezier(.16, 1, .3, 1), box-shadow .16s ease, border-color .16s ease;
+}
+.pending-icon-trigger:hover,
+.pending-icon-trigger:focus-visible,
+.pending-icon-trigger.is-open {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, .10);
+}
+.pending-icon-trigger.tone-danger { background: #fdecec; border-color: #f5b5b5; color: #b91c1c; }
+.pending-icon-trigger.tone-amber { background: #fef6e4; border-color: #f4cb7d; color: #9a5b13; }
+.pending-icon-trigger.tone-brand { background: #fdf0f6; border-color: #f2b7d4; color: #b4286b; }
+.pending-icon-trigger.tone-teal { background: #e6f7fa; border-color: #8bd4e2; color: #0e6b78; }
+.pending-icon-trigger.tone-blue { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+
+/* Tooltip instantâneo no hover (Desktop) */
+.pending-icon-tooltip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 40;
+  width: max-content;
+  max-width: 280px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #1b2834;
+  color: #f8fafc;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, .22);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity .15s ease, transform .15s ease;
+}
+.pending-icon-tooltip strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.pending-icon-tooltip span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+.pending-icon-wrap:hover .pending-icon-tooltip,
+.pending-icon-wrap:focus-within .pending-icon-tooltip {
+  opacity: 1;
+  transform: translateY(0);
+}
+.pending-icon-trigger.is-open + .pending-icon-tooltip {
+  opacity: 0 !important;
+}
+
+/* Popover detalhado no clique / toque (Desktop & Mobile) */
+.pending-reason-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 50;
+  width: 340px;
+  max-width: calc(100vw - 36px);
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, .16);
+  overflow: hidden;
+  animation: modalPopIn .16s cubic-bezier(.16, 1, .3, 1);
+}
+.pending-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.pending-popover-head strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.pending-popover-head small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.pending-popover-list {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  max-height: 260px;
+  overflow: auto;
+}
+.pending-popover-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.pending-popover-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.pending-popover-icon.tone-danger { background: #fdecec; color: #b91c1c; }
+.pending-popover-icon.tone-amber { background: #fef6e4; color: #9a5b13; }
+.pending-popover-icon.tone-brand { background: #fdf0f6; color: #b4286b; }
+.pending-popover-icon.tone-teal { background: #e6f7fa; color: #0e6b78; }
+.pending-popover-icon.tone-blue { background: #eff6ff; color: #1d4ed8; }
+.pending-popover-item-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pending-popover-item-top strong {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.pending-popover-item p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.pending-popover-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.pending-grouped-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #f4cb7d;
+  background: #fef6e4;
+  color: #9a5b13;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background .15s ease, transform .15s ease;
+}
+.pending-grouped-pill:hover {
+  background: #fdecc8;
+  transform: translateY(-1px);
+}
+@media (hover: none) {
+  .pending-icon-tooltip {
+    display: none !important;
+  }
+}

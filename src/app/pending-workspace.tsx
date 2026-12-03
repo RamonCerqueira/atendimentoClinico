@@ -1,7 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Activity, AlertTriangle, BellRing, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, FileClock, Search, ShieldAlert, X } from 'lucide-react'
+
+export type NotificationKind = 'overdue' | 'client_request' | 'confirmation' | 'evolution' | 'upcoming' | 'careplan' | 'incident' | 'draft' | 'scale'
+
+export type NotificationMotivo = {
+  id: string
+  type: NotificationKind
+  title: string
+  detail: string
+  dataHora: string
+}
 
 export type ClinicalNotification = {
   id: string
@@ -11,13 +21,15 @@ export type ClinicalNotification = {
   nurseName: string
   dataHora: string
   date: string
-  type: 'overdue' | 'client_request' | 'confirmation' | 'evolution' | 'upcoming' | 'careplan' | 'incident' | 'draft' | 'scale'
+  type: NotificationKind
+  types?: NotificationKind[]
+  motivos?: NotificationMotivo[]
   overdueVisit?: boolean
   title: string
   detail: string
 }
 
-const typeMeta: Record<ClinicalNotification['type'], { label: string; tone: 'danger' | 'amber' | 'brand' | 'teal' | 'blue' }> = {
+const typeMeta: Record<NotificationKind, { label: string; tone: 'danger' | 'amber' | 'brand' | 'teal' | 'blue' }> = {
   overdue: { label: 'Fora do horário', tone: 'danger' },
   client_request: { label: 'Retorno do cliente', tone: 'danger' },
   incident: { label: 'Intercorrência', tone: 'danger' },
@@ -42,7 +54,7 @@ const filterOptions = [
   { key: 'upcoming', label: 'Próximas visitas' },
 ] as const
 
-const iconFor = (type: ClinicalNotification['type']) => {
+const iconFor = (type: NotificationKind) => {
   if (type === 'overdue') return Clock3
   if (type === 'client_request') return BellRing
   if (type === 'incident') return ShieldAlert
@@ -60,22 +72,50 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
 }) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
-  const priority = (type: ClinicalNotification['type']) => ({ client_request: 0, overdue: 1, incident: 2, evolution: 3, draft: 4, scale: 5, confirmation: 6, careplan: 7, upcoming: 8 }[type])
+  const [activePopoverId, setActivePopoverId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!activePopoverId) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setActivePopoverId(null)
+    }
+    const onOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (!target?.closest('.pending-reason-anchor')) {
+        setActivePopoverId(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('mousedown', onOutside)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousedown', onOutside)
+    }
+  }, [activePopoverId])
+
+  const priority = (type: NotificationKind) => ({ client_request: 0, overdue: 1, incident: 2, evolution: 3, draft: 4, scale: 5, confirmation: 6, careplan: 7, upcoming: 8 }[type])
   const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
+  const itemTypes = (item: ClinicalNotification): NotificationKind[] => (item.types && item.types.length ? item.types : [item.type])
+
   const matchesKind = (item: ClinicalNotification) => {
+    const types = itemTypes(item)
     if (kind === 'all') return true
-    if (kind === 'clinical') return ['draft', 'evolution'].includes(item.type)
-    return kind === item.type
+    if (kind === 'clinical') return types.some(t => ['draft', 'evolution'].includes(t))
+    return types.includes(kind as NotificationKind)
   }
+
   const ordered = items
-    .filter(item => matchesKind(item) && normalize(`${item.patientName} ${item.nurseName} ${item.title} ${item.detail}`).includes(normalize(query)))
+    .filter(item => {
+      const motivosText = (item.motivos || []).map(m => `${m.title} ${m.detail}`).join(' ')
+      return matchesKind(item) && normalize(`${item.patientName} ${item.nurseName} ${item.title} ${item.detail} ${motivosText}`).includes(normalize(query))
+    })
     .sort((a, b) => priority(a.type) - priority(b.type) || a.date.localeCompare(b.date))
 
-  const clientRequestCount = items.filter(item => item.type === 'client_request').length
-  const overdueCount = items.filter(item => item.type === 'overdue').length
-  const incidentsCount = items.filter(item => item.type === 'incident').length
-  const clinicalCount = items.filter(item => ['draft', 'evolution'].includes(item.type)).length
-  const confirmationsCount = items.filter(item => item.type === 'confirmation').length
+  const clientRequestCount = items.filter(item => itemTypes(item).includes('client_request')).length
+  const overdueCount = items.filter(item => itemTypes(item).includes('overdue')).length
+  const incidentsCount = items.filter(item => itemTypes(item).includes('incident')).length
+  const clinicalCount = items.filter(item => itemTypes(item).some(t => ['draft', 'evolution'].includes(t))).length
+  const confirmationsCount = items.filter(item => itemTypes(item).includes('confirmation')).length
 
   return (
     <section className="pending-workspace">
@@ -83,7 +123,7 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
         <div>
           <span className="eyebrow">ROTINA DE CUIDADO</span>
           <h1>Pendências</h1>
-          <p>Acompanhe visitas fora do horário, registros pendentes e revisões que precisam de ação.</p>
+          <p>Pendências agrupadas por paciente e visita. Passe o mouse ou clique nos ícones para ver os motivos detalhados.</p>
         </div>
         <span className="report-count">
           <BellRing size={15} />
@@ -170,20 +210,95 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
       </div>
 
       {ordered.length ? (
-        <div className="panel pending-list-panel">
+        <div className="panel pending-list-panel pending-list-overflow">
           {ordered.map(item => {
-            const Icon = iconFor(item.type)
-            const meta = typeMeta[item.type]
+            const motivos: NotificationMotivo[] = item.motivos && item.motivos.length
+              ? item.motivos
+              : [{ id: item.id, type: item.type, title: item.title, detail: item.detail, dataHora: item.dataHora }]
+            const meta = typeMeta[item.type] || typeMeta.confirmation
             const isOverdueCard = item.type === 'overdue' || item.type === 'client_request' || Boolean(item.overdueVisit)
+            const popoverOpen = activePopoverId === item.id
+
             return (
-              <article key={item.id} className={`pending-card ${isOverdueCard ? 'is-overdue' : ''}`}>
-                <div className={`pending-card-icon tone-${isOverdueCard ? 'danger' : meta.tone}`}>
-                  <Icon size={19} />
+              <article key={item.id} className={`pending-card pending-card-unified ${isOverdueCard ? 'is-overdue' : ''}`}>
+                <div className="pending-reason-anchor">
+                  <div className="pending-reason-icons" role="group" aria-label="Motivos da pendência">
+                    {motivos.map(motivo => {
+                      const MIcon = iconFor(motivo.type)
+                      const mMeta = typeMeta[motivo.type] || typeMeta.confirmation
+                      return (
+                        <div key={motivo.id} className="pending-icon-wrap">
+                          <button
+                            type="button"
+                            className={`pending-icon-trigger tone-${mMeta.tone} ${popoverOpen ? 'is-open' : ''}`}
+                            aria-label={`${motivo.title}: ${motivo.detail}`}
+                            aria-expanded={popoverOpen}
+                            onClick={() => setActivePopoverId(current => current === item.id ? null : item.id)}
+                          >
+                            <MIcon size={18} />
+                          </button>
+                          <div className="pending-icon-tooltip" role="tooltip">
+                            <strong>{motivo.title}</strong>
+                            <span>{motivo.detail}</span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  {popoverOpen && (
+                    <section className="pending-reason-popover" role="dialog" aria-label={`Detalhes das pendências de ${item.patientName}`}>
+                      <header className="pending-popover-head">
+                        <div>
+                          <strong>{item.patientName}</strong>
+                          <small>{motivos.length} {motivos.length === 1 ? 'motivo em aberto' : 'motivos agrupados'}</small>
+                        </div>
+                        <button type="button" className="icon-button" onClick={() => setActivePopoverId(null)} aria-label="Fechar detalhes">
+                          <X size={15} />
+                        </button>
+                      </header>
+                      <div className="pending-popover-list">
+                        {motivos.map(motivo => {
+                          const MIcon = iconFor(motivo.type)
+                          const mMeta = typeMeta[motivo.type] || typeMeta.confirmation
+                          return (
+                            <div key={motivo.id} className="pending-popover-item">
+                              <span className={`pending-popover-icon tone-${mMeta.tone}`}><MIcon size={15} /></span>
+                              <div>
+                                <div className="pending-popover-item-top">
+                                  <strong>{motivo.title}</strong>
+                                  <span className={`pending-badge tone-${mMeta.tone}`}>{mMeta.label}</span>
+                                </div>
+                                <p>{motivo.detail}</p>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                      <footer className="pending-popover-foot">
+                        <button type="button" className={isOverdueCard ? 'primary small' : 'secondary small'} onClick={() => { setActivePopoverId(null); onOpen(item) }}>
+                          {isOverdueCard ? 'Regularizar na agenda' : 'Abrir registro'}
+                          <ChevronRight size={14} />
+                        </button>
+                      </footer>
+                    </section>
+                  )}
                 </div>
+
                 <div className="pending-card-body">
                   <div className="pending-card-top">
                     <h2>{item.title}</h2>
-                    <span className={`pending-badge tone-${isOverdueCard ? 'danger' : meta.tone}`}>{item.overdueVisit ? 'Visita vencida' : meta.label}</span>
+                    <span className={`pending-badge tone-${isOverdueCard ? 'danger' : meta.tone}`}>{meta.label}</span>
+                    {motivos.length > 1 && (
+                      <button
+                        type="button"
+                        className="pending-grouped-pill"
+                        onClick={() => setActivePopoverId(current => current === item.id ? null : item.id)}
+                        title="Clique para ver todos os motivos agrupados"
+                      >
+                        +{motivos.length - 1} {motivos.length - 1 === 1 ? 'motivo vinculado' : 'motivos vinculados'}
+                      </button>
+                    )}
                   </div>
                   <p className="pending-card-patient">
                     {item.patientName}
@@ -191,6 +306,7 @@ export default function PendingWorkspace({ items, isAdmin, onOpen }: {
                   </p>
                   <p className="pending-card-detail">{item.detail}</p>
                 </div>
+
                 <div className="pending-card-actions">
                   <time>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</time>
                   <button type="button" className={isOverdueCard ? 'primary small' : 'secondary small'} onClick={() => onOpen(item)}>

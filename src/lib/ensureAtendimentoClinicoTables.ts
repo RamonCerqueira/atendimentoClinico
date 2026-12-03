@@ -33,8 +33,6 @@ export async function ensureAtendimentoClinicoTables() {
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'RespostaClienteEm' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD RespostaClienteEm DATETIME2 NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ConviteWhatsAppEm' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD ConviteWhatsAppEm DATETIME2 NULL;
       END
-      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE Name=N'UX_AtClinVis_TokenConfirmacao' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita'))
-        CREATE UNIQUE INDEX UX_AtClinVis_TokenConfirmacao ON AtendimentoClinicoVisita(TokenConfirmacao) WHERE TokenConfirmacao IS NOT NULL;
       IF OBJECT_ID(N'AtendimentoClinicoEvolucao', N'U') IS NULL
       BEGIN
         CREATE TABLE AtendimentoClinicoEvolucao (
@@ -122,6 +120,8 @@ export async function ensureAtendimentoClinicoTables() {
       IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'AtendimentoClinico' AND Object_ID=Object_ID(N'Senha')) ALTER TABLE Senha ADD AtendimentoClinico BIT NOT NULL CONSTRAINT DF_Senha_AtendimentoClinico DEFAULT 0;
       IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'AtendimentoClinicoExcluir' AND Object_ID=Object_ID(N'Senha')) ALTER TABLE Senha ADD AtendimentoClinicoExcluir BIT NOT NULL CONSTRAINT DF_Senha_AtendimentoClinicoExcluir DEFAULT 0;
       IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'Supervisor' AND Object_ID=Object_ID(N'Senha')) ALTER TABLE Senha ADD Supervisor VARCHAR(1) NULL;
+      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE Name=N'UX_AtClinVis_TokenConfirmacao' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita'))
+        CREATE UNIQUE INDEX UX_AtClinVis_TokenConfirmacao ON AtendimentoClinicoVisita(TokenConfirmacao) WHERE TokenConfirmacao IS NOT NULL;
     `)
     ready = true
   })()

@@ -92,6 +92,7 @@ export default function VisitCalendar({
   onRegularizeVisit,
   onCompleteVisit,
   onWhatsAppVisit,
+  onOpenMedicalRecord,
   onDeleteVisit,
 }: {
   month: Date
@@ -119,6 +120,7 @@ export default function VisitCalendar({
   onRegularizeVisit: (visit: CalendarVisit, targetStatus: 'NAO_REALIZADA' | 'CANCELADA') => void
   onCompleteVisit: (visit: CalendarVisit) => void
   onWhatsAppVisit: (visit: CalendarVisit) => void
+  onOpenMedicalRecord: (codCli: number, evolucaoId?: number | null) => void
   onDeleteVisit: (visit: CalendarVisit) => void
 }) {
   const [draggingVisit, setDraggingVisit] = useState<number | null>(null)
@@ -266,7 +268,7 @@ export default function VisitCalendar({
         {visit.Status === 'EM_ATENDIMENTO' && <button type="button" className="primary small" onClick={() => onOpenPatient(visit.CodCli, visit.VisitaId)}>Registrar evolução</button>}
         {['PENDENTE', 'CONFIRMADA', 'NAO_REALIZADA'].includes(visit.Status) && <button type="button" className="btn-pastel-reschedule small" onClick={() => onRescheduleVisit(visit)}><Pencil size={13} />Remarcar</button>}
         {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && <button type="button" className="icon-button btn-pastel-cancel-icon" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => onRegularizeVisit(visit, 'CANCELADA')}><X size={15} /></button>}
-        {visit.Status === 'REALIZADA' && <button type="button" className="secondary small" onClick={() => onOpenPatient(visit.CodCli)}>Prontuário</button>}
+        {visit.Status === 'REALIZADA' && <button type="button" className="btn-pastel-confirm small" onClick={() => onOpenMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId)}>Prontuário</button>}
         {canDelete && <button type="button" className="icon-button danger-icon-btn" title="Excluir registro" aria-label="Excluir registro" onClick={() => onDeleteVisit(visit)}><Trash2 size={14} /></button>}
       </>
     )

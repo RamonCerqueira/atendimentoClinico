@@ -8,6 +8,7 @@ import VisitCalendar, { type CalendarViewMode } from './visit-calendar'
 import PendingWorkspace, { type ClinicalNotification } from './pending-workspace'
 import IntercurrenceWorkspace from './intercurrence-workspace'
 import AccessWorkspace from './access-workspace'
+import MedicalRecordWorkspace from './medical-record-workspace'
 import { type CarePlan, type CarePlanDraft } from './care-plan-workspace'
 import { getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, isVisitOverdue } from '@/lib/visitScheduleRules'
 import { buildWhatsAppInviteUrl, formatPhoneForClientesDb } from '@/lib/whatsappInvite'
@@ -78,7 +79,10 @@ export default function AtendimentoClinico() {
   const [password, setPassword] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
-  const [view, setView] = useState<'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos'>('agenda')
+  const [view, setView] = useState<'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos' | 'prontuario'>('agenda')
+  const [recordPatientId, setRecordPatientId] = useState<number | null>(null)
+  const [recordEvolutionId, setRecordEvolutionId] = useState<number | null>(null)
+  const [recordReturnView, setRecordReturnView] = useState<'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos'>('agenda')
   const [patients, setPatients] = useState<Patient[]>([])
   const [patientSearchResults, setPatientSearchResults] = useState<Patient[]>([])
   const [selectedPatientRecord, setSelectedPatientRecord] = useState<Patient | null>(null)
@@ -149,7 +153,18 @@ export default function AtendimentoClinico() {
   const navigation = isAdmin ? [...menu, { key: 'relatorios', label: 'Relatórios', icon: ClipboardList }, { key: 'acessos', label: 'Acessos', icon: KeyRound }] : menu
 
   const loadPatients = useCallback(async () => {
-    const fromUrl = Number(new URLSearchParams(window.location.search).get('paciente'))
+    const params = new URLSearchParams(window.location.search)
+    const recordFromUrl = Number(params.get('prontuario'))
+    if (recordFromUrl > 0) {
+      const evFromUrl = Number(params.get('evolucao'))
+      setRecordPatientId(recordFromUrl)
+      setRecordEvolutionId(evFromUrl > 0 ? evFromUrl : null)
+      setRecordReturnView('agenda')
+      setView('prontuario')
+      setLoaded(true)
+      return
+    }
+    const fromUrl = Number(params.get('paciente'))
     if (!fromUrl) { setLoaded(true); return }
     setView('pacientes')
     try {
@@ -480,6 +495,19 @@ export default function AtendimentoClinico() {
     const updated = typeof next === 'function' ? next(form) : next
     setForm(updated)
     if (patientId !== null) setFormDrafts(current => ({ ...current, [`${patientId}:${activeVisitId || 'paciente'}`]: updated }))
+  }
+
+  function openMedicalRecord(codCli: number, evolutionId?: number | null) {
+    if (view !== 'prontuario') {
+      setRecordReturnView(view)
+    }
+    setRecordPatientId(codCli)
+    setRecordEvolutionId(evolutionId ?? null)
+    setView('prontuario')
+    setNotice('')
+    setError('')
+    const qs = evolutionId ? `?prontuario=${codCli}&evolucao=${evolutionId}` : `?prontuario=${codCli}`
+    window.history.replaceState(null, '', qs)
   }
 
   function selectPatient(id: number, visitId?: number) {
@@ -982,7 +1010,7 @@ export default function AtendimentoClinico() {
 
   return <main className="app-shell">
     <aside className="sidebar"><a className="brand-lockup sidebar-brand" href="#agenda" onClick={event => { event.preventDefault(); setView('agenda') }}><div className="sidebar-logo-badge"><img src="/logo01.svg" alt="Cuida e Amor" className="sidebar-logo-img" /></div><div><strong>Cuida e Amor</strong><span>ATENDIMENTO CLÍNICO</span></div></a><div className="side-section-label">ESPAÇO DE TRABALHO</div><nav className="main-nav">{navigation.map(item => { const count = item.key === 'agenda' ? dayVisits.filter(v => v.Status !== 'CANCELADA').length : item.key === 'pendencias' ? notifications.length : 0; return <button key={item.key} className={`nav-item ${view === item.key ? 'active' : ''}`} onClick={() => { setView(item.key as 'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos'); setNotice(''); setError('') }} title={item.label}><span className="nav-icon-box"><item.icon size={19} strokeWidth={1.9} />{count > 0 && <span className="nav-badge-mobile">{count > 99 ? '99+' : count}</span>}</span><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count nav-count-desktop">{count}</span>}</button> })}</nav><div className="sidebar-note"><div className="note-icon"><Activity size={17} /></div><div><strong>Registre cada cuidado</strong><span>O histórico do paciente fica reunido em sua ficha.</span></div></div><div className="side-user"><div className="avatar user-avatar">{initials(user?.nome || 'EN')}</div><div className="side-user-copy"><strong>{user?.nome || 'Equipe clínica'}</strong><span>{isAdmin ? 'Acesso administrativo' : 'Equipe de enfermagem'}</span></div><button className="icon-button signout" title="Sair" onClick={signOut}><LogOut size={17} /></button></div></aside>
-    <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida e Amor" className="topbar-logo-img inline-block" /><span className="hidden sm:inline">Cuida e Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'acessos' ? 'Acessos' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'overdue' ? <AlertTriangle size={16} /> : item.type === 'client_request' ? <BellRing size={16} /> : item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
+    <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida e Amor" className="topbar-logo-img inline-block" /><span className="hidden sm:inline">Cuida e Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'prontuario' ? 'Prontuário clínico' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'acessos' ? 'Acessos' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'overdue' ? <AlertTriangle size={16} /> : item.type === 'client_request' ? <BellRing size={16} /> : item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
       <div className="content-area">
         {!isOnline && <div className="connection-banner" role="status"><WifiOff size={18} /><div><strong>Sem conexão com a internet</strong><span>Agenda e registros clínicos precisam de conexão. O formulário não será salvo offline.</span></div></div>}
         {(notice || error) && <div className={`toast ${error ? 'toast-error' : ''}`} role={error ? 'alert' : 'status'}>{error ? <X size={16} /> : <Check size={16} />}{error || notice}<button onClick={() => { setNotice(''); setError('') }} aria-label="Fechar"><X size={15} /></button></div>}
@@ -1034,6 +1062,7 @@ export default function AtendimentoClinico() {
                 onRegularizeVisit={openRegularizeModal}
                 onCompleteVisit={visit => void completeVisit(visit)}
                 onWhatsAppVisit={visit => void dispatchWhatsAppInvite(visit)}
+                onOpenMedicalRecord={openMedicalRecord}
                 onDeleteVisit={visit => void deleteVisit(visit)}
               />
             </div>
@@ -1090,7 +1119,7 @@ export default function AtendimentoClinico() {
                               {visit.RespostaCliente === 'CONFIRMADA' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-confirmed"><Check size={11} />Confirmada pelo cliente</span>}
                               {visit.RespostaCliente === 'SOLICITOU_ALTERACAO' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-warning"><AlertTriangle size={11} />Cliente pediu alteração</span>}
                               {visit.RespostaCliente === 'REJEITADA' && visit.Status === 'CANCELADA' && <span className="client-reply-pill is-rejected"><X size={11} />Recusada pelo cliente</span>}
-                              {visit.EvolucaoNoDiaId && visit.Status !== 'REALIZADA' && <span className="client-reply-pill is-saved"><CheckCircle2 size={11} />Histórico salvo</span>}
+                              {visit.EvolucaoNoDiaId && visit.Status !== 'REALIZADA' && <button type="button" className="client-reply-pill is-saved cursor-pointer" onClick={() => openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId)} title="Abrir prontuário com a evolução salva"><CheckCircle2 size={11} />Histórico salvo</button>}
                             </div>
 
                             {overdue && (
@@ -1167,7 +1196,7 @@ export default function AtendimentoClinico() {
                                     {visit.Status === 'EM_ATENDIMENTO' && <button type="button" className="primary small" onClick={() => selectPatient(visit.CodCli, visit.VisitaId)}>Registrar evolução</button>}
                                     {['PENDENTE', 'CONFIRMADA', 'NAO_REALIZADA'].includes(visit.Status) && <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)} title="Remarcar visita"><Pencil size={13} />Remarcar</button>}
                                     {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && <button type="button" className="icon-button btn-pastel-cancel-icon" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => openRegularizeModal(visit, 'CANCELADA')}><X size={16} /></button>}
-                                    {visit.Status === 'REALIZADA' && <button type="button" className="secondary small" onClick={() => selectPatient(visit.CodCli)}>Ver prontuário</button>}
+                                    {visit.Status === 'REALIZADA' && <button type="button" className="btn-pastel-confirm small" onClick={() => openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId)}>Ver prontuário</button>}
                                   </>
                                 )}
                                 {canDeleteRecords && (
@@ -1199,11 +1228,20 @@ export default function AtendimentoClinico() {
     </div> : <div className={`directory-prompt ${patient ? 'selected-patient-prompt' : ''}`}>{patient ? <><span className="directory-prompt-label">PACIENTE EM ATENDIMENTO</span><strong>{patient.nome || patient.razao}</strong><span>Ficha #{patient.id}{patient.bairro ? ` · ${patient.bairro}` : ''}</span></> : <><div className="empty-icon"><UsersRound size={21} /></div><strong>Encontre um idoso</strong><span>Digite o nome, bairro ou código no campo acima.</span></>}</div>}
   </div>
 </section>
-        <section className="patient-detail"><PatientWorkspace patient={patient} scale={patientScale} profile={medicalProfilePatientId === patient?.id ? medicalProfile : null} evolutions={evolutionsPatientId === patient?.id ? evolutions : []} form={form} setForm={updatePatientForm} saving={saving} draftState={draftState} onSave={event => saveEvolution(event, activeVisitId || undefined)} onToggle={toggleList} plan={carePlanPatientId === patient?.id ? carePlan : null} planVersions={carePlanPatientId === patient?.id ? carePlanVersions : []} planDraft={carePlanPatientId === patient?.id ? carePlanDraft : blankCarePlan} setPlanDraft={setCarePlanDraft} savingPlan={savingCarePlan} onSavePlan={saveCarePlan} canDelete={canDeleteRecords} onDeleteEvolution={deleteEvolution} /></section>
+        <section className="patient-detail"><PatientWorkspace patient={patient} scale={patientScale} profile={medicalProfilePatientId === patient?.id ? medicalProfile : null} evolutions={evolutionsPatientId === patient?.id ? evolutions : []} form={form} setForm={updatePatientForm} saving={saving} draftState={draftState} onSave={event => saveEvolution(event, activeVisitId || undefined)} onToggle={toggleList} plan={carePlanPatientId === patient?.id ? carePlan : null} planVersions={carePlanPatientId === patient?.id ? carePlanVersions : []} planDraft={carePlanPatientId === patient?.id ? carePlanDraft : blankCarePlan} setPlanDraft={setCarePlanDraft} savingPlan={savingCarePlan} onSavePlan={saveCarePlan} canDelete={canDeleteRecords} onDeleteEvolution={deleteEvolution} onOpenMedicalRecord={openMedicalRecord} /></section>
       </div>}
+      {view === 'prontuario' && recordPatientId && (
+        <MedicalRecordWorkspace
+          patientId={recordPatientId}
+          initialEvolutionId={recordEvolutionId}
+          canDelete={canDeleteRecords}
+          onBack={() => { setView(recordReturnView); window.history.replaceState(null, '', window.location.pathname) }}
+          onNewEvolution={id => selectPatient(id)}
+        />
+      )}
       {view === 'pendencias' && <PendingWorkspace items={notifications} isAdmin={isAdmin} onOpen={openNotification} />}
       {view === 'intercorrencias' && <IntercurrenceWorkspace patients={patients} initialPatientId={patient?.id} visitId={activeVisitId} isAdmin={isAdmin} canDelete={canDeleteRecords} />}
-      {view === 'relatorios' && isAdmin && <ReportsWorkspace />}
+      {view === 'relatorios' && isAdmin && <ReportsWorkspace onOpenMedicalRecord={openMedicalRecord} />}
       {view === 'acessos' && isAdmin && <AccessWorkspace onAccessChanged={() => { void loadVisits().catch(() => undefined) }} />}
       </div>
     </section>

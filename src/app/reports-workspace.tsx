@@ -6,7 +6,7 @@ import AuditWorkspace from './audit-workspace'
 import { getEffectiveVisitStatus, getVisitStatusLabel } from '@/lib/visitScheduleRules'
 
 type ReportVisit = {
-  VisitaId: number; CodCli: number; NomePaciente?: string; Idade?: number | null; Regiao?: string | null
+  VisitaId: number; CodCli: number; EvolucaoId?: number | null; NomePaciente?: string; Idade?: number | null; Regiao?: string | null
   EnfermeiraCodUsu?: number; Enfermeira?: string; DataHora: string; Status: string; StatusEfetivo?: string; StatusLabel?: string; MotivoStatus?: string | null; Satisfacao?: string | null; EscalaId?: string | null
   SatisfacaoMonitoramentoComunicacao?: number | null; SatisfacaoSuporteEnfermagem?: number | null
   SatisfacaoCuidadoresDia?: number | null; SatisfacaoCuidadoresNoite?: number | null
@@ -47,7 +47,7 @@ const ratingSummaryKeys = {
 } as const
 const statusNames: Record<string, string> = { PENDENTE: 'Pendente', CONFIRMADA: 'Confirmada', EM_ATENDIMENTO: 'Em atendimento', REALIZADA: 'Realizada', NAO_REALIZADA: 'Não realizada', CANCELADA: 'Cancelada' }
 
-export default function ReportsWorkspace() {
+export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedicalRecord?: (codCli: number, evolucaoId?: number | null) => void } = {}) {
   const [data, setData] = useState<ReportData>(blank)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -213,7 +213,7 @@ export default function ReportsWorkspace() {
           const avg = shownScores.length ? (shownScores.reduce((sum, value) => sum + Number(value), 0) / shownScores.length).toFixed(1) : null
           const effectiveStatus = (visit.StatusEfetivo || getEffectiveVisitStatus(visit.Status, visit.DataHora)).toLowerCase()
           const effectiveLabel = visit.StatusLabel || getVisitStatusLabel(visit.Status, visit.DataHora)
-          return <tr key={visit.VisitaId}><td><strong>{new Date(visit.DataHora).toLocaleDateString('pt-BR')}</strong><small>{new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td><td><strong>{visit.NomePaciente || `Idoso #${visit.CodCli}`}</strong><small>#{visit.CodCli}</small></td><td>{visit.Idade ?? '—'}</td><td>{visit.Regiao || '—'}</td><td>{visit.EscalaId ? `#${visit.EscalaId}` : '—'}</td><td>{visit.Enfermeira || `Profissional #${visit.EnfermeiraCodUsu || ''}`}</td><td><span className={`report-status ${effectiveStatus}`}>{effectiveLabel}</span>{visit.MotivoStatus && <small className="report-status-motivo" title={visit.MotivoStatus}>{visit.MotivoStatus}</small>}</td><td><div className="report-rating">{avg ? <><Star size={14} fill="currentColor" />{avg} / 5</> : 'Pendente'}</div>{usingLegacy && <small>Formulário anterior</small>}{visit.Satisfacao && <small className="satisfaction-comment" title={visit.Satisfacao}>{visit.Satisfacao}</small>}</td></tr>
+          return <tr key={visit.VisitaId}><td><strong>{new Date(visit.DataHora).toLocaleDateString('pt-BR')}</strong><small>{new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td><td>{onOpenMedicalRecord ? <button type="button" className="report-patient-link" onClick={() => onOpenMedicalRecord(visit.CodCli, visit.EvolucaoId ?? null)} title="Abrir prontuário clínico"><strong>{visit.NomePaciente || `Idoso #${visit.CodCli}`}</strong><small>#{visit.CodCli} · Ver prontuário</small></button> : <><strong>{visit.NomePaciente || `Idoso #${visit.CodCli}`}</strong><small>#{visit.CodCli}</small></>}</td><td>{visit.Idade ?? '—'}</td><td>{visit.Regiao || '—'}</td><td>{visit.EscalaId ? `#${visit.EscalaId}` : '—'}</td><td>{visit.Enfermeira || `Profissional #${visit.EnfermeiraCodUsu || ''}`}</td><td><span className={`report-status ${effectiveStatus}`}>{effectiveLabel}</span>{visit.MotivoStatus && <small className="report-status-motivo" title={visit.MotivoStatus}>{visit.MotivoStatus}</small>}</td><td><div className="report-rating">{avg ? <><Star size={14} fill="currentColor" />{avg} / 5</> : 'Pendente'}</div>{usingLegacy && <small>Formulário anterior</small>}{visit.Satisfacao && <small className="satisfaction-comment" title={visit.Satisfacao}>{visit.Satisfacao}</small>}</td></tr>
         })}
         {!loading && data.visitas.length === 0 && <tr><td colSpan={8} className="report-no-results">Nenhum atendimento encontrado para esses filtros.</td></tr>}
       </tbody></table></div>

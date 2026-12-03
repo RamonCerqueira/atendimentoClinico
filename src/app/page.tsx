@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, AlertTriangle, Bell, BellRing, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock3, HeartPulse, KeyRound, LogOut, MapPin, Moon, Pencil, Plus, Route, Search, ShieldAlert, ShieldCheck, Sun, Trash2, UserRound, UsersRound, WifiOff, X } from 'lucide-react'
+import { Activity, AlertTriangle, Bell, BellRing, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock3, HeartPulse, KeyRound, LogOut, MapPin, Moon, Pencil, Plus, Route, Search, ShieldAlert, ShieldCheck, Sun, Trash2, UserRound, UsersRound, WifiOff, X } from 'lucide-react'
 import PatientWorkspace from './patient-workspace'
 import ReportsWorkspace from './reports-workspace'
 import VisitCalendar, { type CalendarViewMode } from './visit-calendar'
@@ -14,7 +14,7 @@ import { buildWhatsAppInviteUrl, formatPhoneForClientesDb } from '@/lib/whatsapp
 import WhatsAppIcon from './whatsapp-icon'
 
 type Patient = { id: number; responsavel_id?: number; nome?: string; razao?: string; cpf_cnpj?: string | null; data_nascimento?: string; sexo?: string; telefone?: string; celular?: string; endereco?: string; bairro?: string; cidade?: string; segmento?: string; status?: string; responsavel_nome?: string; email?: string; patologias?: string; escala_id?: number | null; escala_inicio?: string | null; escala_fim?: string | null; escala_responsavel?: string | null; escala_contratante?: string | null; escala_cuidadores?: { id: number; nome: string }[] }
-type Visit = { VisitaId: number; CodCli: number; NomePaciente?: string; Endereco?: string; Bairro?: string; Cidade?: string; ResponsavelCodCli?: number | null; ResponsavelNome?: string | null; TelefoneWhatsApp?: string | null; TelefoneExibicao?: string | null; TelefoneOrigem?: 'responsavel' | 'paciente' | null; DataHora: string; Status: string; Enfermeira?: string; EnfermeiraCodUsu?: number; IniciadoEm?: string | null; FinalizadoEm?: string | null; MotivoStatus?: string | null; TokenConfirmacao?: string | null; RespostaCliente?: string | null; RespostaClienteEm?: string | null; ConviteWhatsAppEm?: string | null }
+type Visit = { VisitaId: number; CodCli: number; NomePaciente?: string; Endereco?: string; Bairro?: string; Cidade?: string; ResponsavelCodCli?: number | null; ResponsavelNome?: string | null; TelefoneWhatsApp?: string | null; TelefoneExibicao?: string | null; TelefoneOrigem?: 'responsavel' | 'paciente' | null; DataHora: string; Status: string; Enfermeira?: string; EnfermeiraCodUsu?: number; IniciadoEm?: string | null; FinalizadoEm?: string | null; MotivoStatus?: string | null; TokenConfirmacao?: string | null; RespostaCliente?: string | null; RespostaClienteEm?: string | null; ConviteWhatsAppEm?: string | null; EvolucaoNoDiaId?: number | null }
 type Nurse = { id: number; nome: string }
 type ActiveScale = { id: number; codCli: number; idoso?: string; contratante?: string; status?: string; dataInicio?: string; dataFim?: string; responsavel?: string | null; cuidadores?: { id: number; nome: string }[] }
 type Evolution = { EvolucaoId: number; CodCli: number; DataHora: string; Enfermeira?: string; PressaoArterial?: string; Spo2?: string; FrequenciaCardiaca?: string; Temperatura?: string; FrequenciaRespiratoria?: string; Hgt?: string; Consciencia?: string; CondicaoGeral?: string; Pele?: string; Observacoes?: string; PossuiLpp?: string; LocalizacaoLpp?: string; GrauLpp?: string; Curativos?: string; Lesoes?: string; Satisfacao?: string; SatisfacaoMonitoramentoSemana?: number | null; SatisfacaoMonitoramentoFimSemana?: number | null; SatisfacaoEquipeManha?: number | null; SatisfacaoEquipeTarde?: number | null; SatisfacaoMonitoramentoComunicacao?: number | null; SatisfacaoSuporteEnfermagem?: number | null; SatisfacaoCuidadoresDia?: number | null; SatisfacaoCuidadoresNoite?: number | null }
@@ -813,6 +813,31 @@ export default function AtendimentoClinico() {
     }
   }
 
+  async function completeVisit(visit: Visit) {
+    setError(''); setNotice('')
+    try {
+      const response = await fetch(`/api/atendimento-clinico/visitas/${visit.VisitaId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ acao: 'concluir' }),
+        cache: 'no-store',
+      })
+      const result = await response.json().catch(() => ({}))
+      if (response.status === 409 && result.requerEvolucao) {
+        if (window.confirm('Ainda não há evolução clínica salva para este paciente nesta data.\n\nDeseja abrir a ficha do paciente para registrar a evolução e concluir a visita?')) {
+          selectPatient(visit.CodCli, isVisitOverdue(visit.Status, visit.DataHora, clockNow) ? undefined : visit.VisitaId)
+        }
+        return
+      }
+      if (!response.ok) throw new Error(result.mensagem || 'Não foi possível concluir a visita.')
+      await loadVisits()
+      await loadNotifications().catch(() => undefined)
+      setNotice(result.mensagem || 'Visita confirmada como realizada e vinculada ao histórico clínico.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível confirmar a realização da visita.')
+    }
+  }
+
   async function submitRegularization(event: React.FormEvent) {
     event.preventDefault()
     if (!regularizeModal) return
@@ -1007,6 +1032,7 @@ export default function AtendimentoClinico() {
                 onStartVisit={id => void startVisit(id)}
                 onRescheduleVisit={openReschedule}
                 onRegularizeVisit={openRegularizeModal}
+                onCompleteVisit={visit => void completeVisit(visit)}
                 onWhatsAppVisit={visit => void dispatchWhatsAppInvite(visit)}
                 onDeleteVisit={visit => void deleteVisit(visit)}
               />
@@ -1064,12 +1090,13 @@ export default function AtendimentoClinico() {
                               {visit.RespostaCliente === 'CONFIRMADA' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-confirmed"><Check size={11} />Confirmada pelo cliente</span>}
                               {visit.RespostaCliente === 'SOLICITOU_ALTERACAO' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-warning"><AlertTriangle size={11} />Cliente pediu alteração</span>}
                               {visit.RespostaCliente === 'REJEITADA' && visit.Status === 'CANCELADA' && <span className="client-reply-pill is-rejected"><X size={11} />Recusada pelo cliente</span>}
+                              {visit.EvolucaoNoDiaId && visit.Status !== 'REALIZADA' && <span className="client-reply-pill is-saved"><CheckCircle2 size={11} />Histórico salvo</span>}
                             </div>
 
                             {overdue && (
                               <div className="visit-overdue-banner" role="status">
                                 <AlertTriangle size={14} />
-                                <span>Horário vencido — é obrigatório <strong>remarcar</strong>, marcar como <strong>não realizada</strong> ou <strong>cancelar</strong>.</span>
+                                <span>{visit.EvolucaoNoDiaId ? 'Evolução já salva hoje — clique no ícone verde (✓) para confirmar como realizada ou regularize o agendamento.' : <>Horário vencido — é obrigatório <strong>remarcar</strong>, marcar como <strong>não realizada</strong> ou <strong>cancelar</strong>.</>}</span>
                               </div>
                             )}
 
@@ -1096,12 +1123,34 @@ export default function AtendimentoClinico() {
                               <div className="visit-card-actions">
                                 {overdue ? (
                                   <>
+                                    {['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status) && (
+                                      <button
+                                        type="button"
+                                        className={`icon-button btn-pastel-done-icon ${visit.EvolucaoNoDiaId ? 'has-history' : ''}`}
+                                        title={visit.EvolucaoNoDiaId ? 'Confirmar visita realizada (evolução já salva no histórico)' : 'Confirmar visita realizada (requer evolução salva)'}
+                                        aria-label="Confirmar visita realizada"
+                                        onClick={() => void completeVisit(visit)}
+                                      >
+                                        <CheckCircle2 size={16} />
+                                      </button>
+                                    )}
                                     <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)}><Pencil size={13} />Remarcar</button>
                                     <button type="button" className="btn-pastel-warn small" onClick={() => openRegularizeModal(visit, 'NAO_REALIZADA')}>Não realizada</button>
                                     <button type="button" className="btn-pastel-cancel small" onClick={() => openRegularizeModal(visit, 'CANCELADA')}>Cancelar</button>
                                   </>
                                 ) : (
                                   <>
+                                    {['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status) && (
+                                      <button
+                                        type="button"
+                                        className={`icon-button btn-pastel-done-icon ${visit.EvolucaoNoDiaId ? 'has-history' : ''}`}
+                                        title={visit.EvolucaoNoDiaId ? 'Confirmar visita realizada (evolução já salva no histórico)' : 'Confirmar visita realizada (requer evolução salva)'}
+                                        aria-label="Confirmar visita realizada"
+                                        onClick={() => void completeVisit(visit)}
+                                      >
+                                        <CheckCircle2 size={16} />
+                                      </button>
+                                    )}
                                     {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && (
                                       <button
                                         type="button"

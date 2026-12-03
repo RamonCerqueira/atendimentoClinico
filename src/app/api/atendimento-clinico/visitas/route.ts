@@ -29,11 +29,19 @@ export async function GET(request: NextRequest) {
         resp.Tel AS RespTel, resp.Tel2 AS RespTel2,
         v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.Status,
         v.IniciadoEm, v.FinalizadoEm, v.MotivoStatus,
-        v.TokenConfirmacao, v.RespostaCliente, v.RespostaClienteEm, v.ConviteWhatsAppEm
+        v.TokenConfirmacao, v.RespostaCliente, v.RespostaClienteEm, v.ConviteWhatsAppEm,
+        evDay.EvolucaoId AS EvolucaoNoDiaId
       FROM AtendimentoClinicoVisita v
       LEFT JOIN CLIENTEs c ON c.CodCli = v.CodCli
       LEFT JOIN CLIENTEs resp ON resp.CodCli = c.CodCli1
       LEFT JOIN Senha s ON s.CodUsu = v.EnfermeiraCodUsu
+      OUTER APPLY (
+        SELECT TOP 1 e.EvolucaoId
+        FROM AtendimentoClinicoEvolucao e
+        WHERE e.VisitaId = v.VisitaId
+          OR (e.CodCli = v.CodCli AND CAST(DATEADD(hour, -3, e.DataHora) AS date) = CAST(DATEADD(hour, -3, v.DataHora) AS date))
+        ORDER BY CASE WHEN e.VisitaId = v.VisitaId THEN 0 ELSE 1 END, e.DataHora DESC
+      ) evDay
       WHERE v.DataHora >= CAST(${start} AS date)
         AND v.DataHora < DATEADD(day, 1, CAST(${end} AS date))
         AND (${isAdmin ? 1 : 0} = 1 OR v.EnfermeiraCodUsu = ${userId})
@@ -71,6 +79,7 @@ export async function GET(request: NextRequest) {
         RespostaCliente: row.RespostaCliente || null,
         RespostaClienteEm: row.RespostaClienteEm || null,
         ConviteWhatsAppEm: row.ConviteWhatsAppEm || null,
+        EvolucaoNoDiaId: row.EvolucaoNoDiaId ? Number(row.EvolucaoNoDiaId) : null,
       }
     })
     const enfermeiras = await prisma.$queryRaw<Array<{ CodUsu: number; Usuario: string | null }>>`

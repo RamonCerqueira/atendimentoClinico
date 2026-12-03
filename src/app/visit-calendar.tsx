@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import {
-  AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Clock3, Columns3,
+  AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Columns3,
   List, MapPin, Pencil, Plus, Trash2, UserRound, X,
 } from 'lucide-react'
 import {
@@ -33,6 +33,7 @@ export type CalendarVisit = {
   RespostaCliente?: string | null
   RespostaClienteEm?: string | null
   ConviteWhatsAppEm?: string | null
+  EvolucaoNoDiaId?: number | null
 }
 
 const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -89,6 +90,7 @@ export default function VisitCalendar({
   onStartVisit,
   onRescheduleVisit,
   onRegularizeVisit,
+  onCompleteVisit,
   onWhatsAppVisit,
   onDeleteVisit,
 }: {
@@ -115,6 +117,7 @@ export default function VisitCalendar({
   onStartVisit: (visitId: number) => void
   onRescheduleVisit: (visit: CalendarVisit) => void
   onRegularizeVisit: (visit: CalendarVisit, targetStatus: 'NAO_REALIZADA' | 'CANCELADA') => void
+  onCompleteVisit: (visit: CalendarVisit) => void
   onWhatsAppVisit: (visit: CalendarVisit) => void
   onDeleteVisit: (visit: CalendarVisit) => void
 }) {
@@ -212,9 +215,21 @@ export default function VisitCalendar({
 
   function renderCompactActions(visit: CalendarVisit) {
     const overdue = isVisitOverdue(visit.Status, visit.DataHora, now)
+    const canMarkDone = ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status)
     if (overdue) {
       return (
         <>
+          {canMarkDone && (
+            <button
+              type="button"
+              className={`icon-button btn-pastel-done-icon ${visit.EvolucaoNoDiaId ? 'has-history' : ''}`}
+              title={visit.EvolucaoNoDiaId ? 'Confirmar visita realizada (evolução já salva no histórico)' : 'Confirmar visita realizada (requer evolução salva)'}
+              aria-label="Confirmar visita realizada"
+              onClick={() => onCompleteVisit(visit)}
+            >
+              <CheckCircle2 size={16} />
+            </button>
+          )}
           <button type="button" className="btn-pastel-reschedule small" onClick={() => onRescheduleVisit(visit)}><Pencil size={13} />Remarcar</button>
           <button type="button" className="btn-pastel-warn small" onClick={() => onRegularizeVisit(visit, 'NAO_REALIZADA')}>Não realizada</button>
           <button type="button" className="btn-pastel-cancel small" onClick={() => onRegularizeVisit(visit, 'CANCELADA')}>Cancelar</button>
@@ -224,6 +239,17 @@ export default function VisitCalendar({
     }
     return (
       <>
+        {canMarkDone && (
+          <button
+            type="button"
+            className={`icon-button btn-pastel-done-icon ${visit.EvolucaoNoDiaId ? 'has-history' : ''}`}
+            title={visit.EvolucaoNoDiaId ? 'Confirmar visita realizada (evolução já salva no histórico)' : 'Confirmar visita realizada (requer evolução salva)'}
+            aria-label="Confirmar visita realizada"
+            onClick={() => onCompleteVisit(visit)}
+          >
+            <CheckCircle2 size={16} />
+          </button>
+        )}
         {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && (
           <button
             type="button"

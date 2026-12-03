@@ -16,6 +16,56 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     if (!Number.isInteger(id)) {
       return NextResponse.json({ sucesso: false, mensagem: 'Atualização inválida' }, { status: 400 })
     }
+    if (body.acao === 'concluir') {
+      const userId = Number(request.headers.get('x-user-id'))
+      const visits = await prisma.$queryRaw<Array<{ VisitaId: number; CodCli: number; EnfermeiraCodUsu: number; Status: string; DataHora: Date }>>`
+        SELECT TOP 1 VisitaId, CodCli, EnfermeiraCodUsu, Status, DataHora
+        FROM AtendimentoClinicoVisita WHERE VisitaId = ${id}
+      `
+      const visit = visits[0]
+      if (!visit) return NextResponse.json({ sucesso: false, mensagem: 'Visita não encontrada' }, { status: 404 })
+      if (!hasPrivilegedAccess(request) && Number(visit.EnfermeiraCodUsu) !== userId) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Você só pode concluir suas próprias visitas' }, { status: 403 })
+      }
+      if (!['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita não pode ser concluída no status atual.' }, { status: 400 })
+      }
+      const evRows = await prisma.$queryRaw<Array<{ EvolucaoId: number; VisitaId: number | null }>>`
+        SELECT TOP 1 EvolucaoId, VisitaId
+        FROM AtendimentoClinicoEvolucao
+        WHERE VisitaId = ${id}
+          OR (CodCli = ${Number(visit.CodCli)} AND CAST(DATEADD(hour, -3, DataHora) AS date) = CAST(DATEADD(hour, -3, ${visit.DataHora}) AS date))
+        ORDER BY CASE WHEN VisitaId = ${id} THEN 0 ELSE 1 END, DataHora DESC
+      `
+      const matchedEv = evRows[0]
+      if (!matchedEv) {
+        return NextResponse.json({
+          sucesso: false,
+          requerEvolucao: true,
+          mensagem: 'Para marcar como realizada, primeiro registre e salve a evolução clínica deste paciente na ficha.',
+        }, { status: 409 })
+      }
+      await prisma.$transaction(async tx => {
+        if (matchedEv.VisitaId == null) {
+          await tx.$executeRaw`UPDATE AtendimentoClinicoEvolucao SET VisitaId = ${id} WHERE EvolucaoId = ${Number(matchedEv.EvolucaoId)}`
+        }
+        await tx.$executeRaw`
+          UPDATE AtendimentoClinicoVisita
+          SET Status = N'REALIZADA', FinalizadoEm = COALESCE(FinalizadoEm, SYSUTCDATETIME()), MotivoStatus = NULL
+          WHERE VisitaId = ${id}
+        `
+        await tx.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE VisitaId = ${id}`
+        await tx.$executeRaw`
+          INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
+          VALUES (${userId}, N'VISITA_CONCLUIDA', N'VISITA', ${String(id)}, ${Number(visit.CodCli)}, ${`Concluída e vinculada à evolução #${matchedEv.EvolucaoId}`})
+        `
+      })
+      return NextResponse.json({
+        sucesso: true,
+        evolucaoId: Number(matchedEv.EvolucaoId),
+        mensagem: `Visita marcada como realizada e vinculada à evolução clínica #${matchedEv.EvolucaoId}.`,
+      })
+    }
     if (body.acao === 'convite_whatsapp') {
       const userId = Number(request.headers.get('x-user-id'))
       const visits = await prisma.$queryRaw<Array<{ VisitaId: number; CodCli: number; EnfermeiraCodUsu: number; TokenConfirmacao: string | null }>>`

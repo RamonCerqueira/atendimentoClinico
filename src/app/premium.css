@@ -4568,3 +4568,26 @@ input, select, textarea {
     display: none !important;
   }
 }
+
+/* === Botão Ícone Verde — Confirmar Visita Realizada === */
+.btn-pastel-done-icon {
+  background: #eafbf0 !important;
+  border-color: #86efac !important;
+  color: #15803d !important;
+}
+.btn-pastel-done-icon:hover:not(:disabled) {
+  background: #dcfce7 !important;
+  border-color: #22c55e !important;
+  color: #166534 !important;
+  box-shadow: 0 3px 10px rgba(34, 197, 94, .24) !important;
+}
+.btn-pastel-done-icon.has-history {
+  background: #dcfce7 !important;
+  border-color: #22c55e !important;
+  color: #15803d !important;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, .18) !important;
+}
+.client-reply-pill.is-saved {
+  background: #eafbf0;
+  color: #15803d;
+}

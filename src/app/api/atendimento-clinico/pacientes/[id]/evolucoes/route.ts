@@ -43,7 +43,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (!Number.isInteger(codCli) || !Number.isInteger(userId)) return NextResponse.json({ sucesso: false, mensagem: 'Paciente ou profissional inválido' }, { status: 400 })
     const patient = await prisma.$queryRaw<Array<{ CodCli: number }>>`SELECT TOP 1 CodCli FROM CLIENTEs WHERE CodCli = ${codCli}`
     if (!patient.length) return NextResponse.json({ sucesso: false, mensagem: 'Paciente não encontrado' }, { status: 404 })
-    const visitId = body.visitaId !== null && body.visitaId !== undefined && body.visitaId !== '' ? Number(body.visitaId) : Number.NaN
+    let visitId = body.visitaId !== null && body.visitaId !== undefined && body.visitaId !== '' ? Number(body.visitaId) : Number.NaN
     if (Number.isInteger(visitId)) {
       const visitRows = await prisma.$queryRaw<any[]>`
         SELECT TOP 1 VisitaId, EnfermeiraCodUsu, Status, DataHora FROM AtendimentoClinicoVisita WHERE VisitaId = ${visitId} AND CodCli = ${codCli}
@@ -54,6 +54,22 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         return NextResponse.json({ sucesso: false, mensagem: 'Esta visita passou do horário limite. Remarque, marque como não realizada ou cancele o agendamento antes de registrar.' }, { status: 400 })
       }
       if (!['CONFIRMADA', 'EM_ATENDIMENTO'].includes(String(visitRows[0].Status))) return NextResponse.json({ sucesso: false, mensagem: 'A visita precisa estar confirmada ou em atendimento' }, { status: 400 })
+    } else {
+      // Auto-vincula se houver uma visita aberta hoje para este paciente (evita ficar em aberto/atrasada quando salva direto pela aba Pacientes)
+      const todayOpen = await prisma.$queryRaw<Array<{ VisitaId: number; EnfermeiraCodUsu: number; Status: string; DataHora: Date }>>`
+        SELECT TOP 1 VisitaId, EnfermeiraCodUsu, Status, DataHora
+        FROM AtendimentoClinicoVisita
+        WHERE CodCli = ${codCli}
+          AND Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')
+          AND CAST(DATEADD(hour, -3, DataHora) AS date) = CAST(DATEADD(hour, -3, SYSUTCDATETIME()) AS date)
+          AND (${hasPrivilegedAccess(request) ? 1 : 0} = 1 OR EnfermeiraCodUsu = ${userId})
+        ORDER BY CASE WHEN EnfermeiraCodUsu = ${userId} THEN 0 ELSE 1 END,
+          CASE Status WHEN N'EM_ATENDIMENTO' THEN 0 WHEN N'CONFIRMADA' THEN 1 ELSE 2 END,
+          DataHora ASC
+      `
+      if (todayOpen.length) {
+        visitId = Number(todayOpen[0]!.VisitaId)
+      }
     }
     const value = (key: string, max = 2000) => String(body[key] ?? '').trim().slice(0, max) || null
     const lista = (key: string) => JSON.stringify(Array.isArray(body[key]) ? body[key].map(String).slice(0, 20) : [])

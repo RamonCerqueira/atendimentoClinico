@@ -1075,12 +1075,15 @@ export default function AtendimentoClinico() {
                   <div className="agenda-kpi-item"><span className="kpi-dot kpi-brand" /><div><small>Realizadas</small><strong>{dayVisits.filter(v => v.Status === 'REALIZADA').length}</strong></div></div>
                 </div>
                 <section className="panel agenda-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Visitas do dia</h2>
-                      <p>{prettyDate(new Date(`${selectedDate}T12:00:00`), { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                  <div className="panel-heading agenda-day-heading">
+                    <div className="agenda-day-heading-left">
+                      <span className="agenda-day-icon" aria-hidden="true"><CalendarDays size={20} /></span>
+                      <div>
+                        <h2>Visitas do dia</h2>
+                        <p>{prettyDate(new Date(`${selectedDate}T12:00:00`), { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' })}</p>
+                      </div>
                     </div>
-                    <button className="secondary small" onClick={() => openNewBooking()}><Plus size={16} /> Nova visita</button>
+                    <button type="button" className="primary small" onClick={() => openNewBooking()}><Plus size={15} />Nova visita</button>
                   </div>
                   {visitsLoading ? (
                     <div className="empty-state"><span className="spinner" />Carregando visitas…</div>
@@ -1089,127 +1092,130 @@ export default function AtendimentoClinico() {
                   ) : dayVisits.length === 0 ? (
                     <div className="empty-state"><div className="empty-icon"><CalendarDays size={24} /></div><strong>Dia livre para cuidar</strong><span>Nenhuma visita agendada para esta data.</span><button className="text-action" onClick={() => openNewBooking()}>Agendar uma visita <ChevronRight size={15} /></button></div>
                   ) : (
-                    <div className="visit-card-list">
-                      {dayVisits.map(visit => {
-                        const address = addressQuery(visit.Endereco, visit.Bairro, visit.Cidade)
-                        const overdue = isVisitOverdue(visit.Status, visit.DataHora, clockNow)
-                        const eff = getEffectiveVisitStatus(visit.Status, visit.DataHora, clockNow)
-                        const statusText = getVisitStatusLabel(visit.Status, visit.DataHora, clockNow)
-                        const pillTone = eff === 'VENCIDA' ? 'overdue' : eff === 'NAO_REALIZADA' ? 'missed' : visit.Status.toLowerCase()
-                        return (
-                          <article className={`visit-card ${overdue ? 'is-overdue' : ''} tone-${pillTone}`} key={visit.VisitaId}>
-                            <div className="visit-card-header">
-                              <div className="visit-card-title-group">
-                                <span className={`visit-time-badge ${overdue ? 'is-overdue' : ''}`}>
-                                  <Clock3 size={13} />
-                                  {new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                                </span>
-                                <button type="button" className="visit-patient-btn" onClick={() => selectPatient(visit.CodCli)}>
-                                  <span>{visit.NomePaciente || `Paciente ${visit.CodCli}`}</span>
-                                  <ChevronRight size={15} />
-                                </button>
+                    <>
+                      <div className="visit-card-list">
+                        {dayVisits.map(visit => {
+                          const address = addressQuery(visit.Endereco, visit.Bairro, visit.Cidade)
+                          const overdue = isVisitOverdue(visit.Status, visit.DataHora, clockNow)
+                          const eff = getEffectiveVisitStatus(visit.Status, visit.DataHora, clockNow)
+                          const statusText = getVisitStatusLabel(visit.Status, visit.DataHora, clockNow)
+                          const pillTone = eff === 'VENCIDA' ? 'overdue' : eff === 'NAO_REALIZADA' ? 'missed' : visit.Status.toLowerCase()
+                          const canMarkDone = ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status)
+                          const canSendWhatsApp = !overdue && ['PENDENTE', 'CONFIRMADA'].includes(visit.Status)
+                          return (
+                            <article className={`visit-card visit-card-v2 ${overdue ? 'is-overdue' : ''} tone-${pillTone}`} key={visit.VisitaId}>
+                              <div className={`visit-time-rail ${overdue ? 'is-overdue' : ''} tone-${pillTone}`}>
+                                <Clock3 size={17} />
+                                <strong>{new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</strong>
                               </div>
-                              <span className={`status-pill ${pillTone}`}>{statusText}</span>
-                            </div>
 
-                            <div className="visit-card-meta">
-                              <span className="neighborhood-badge">{neighborhoodLabel(visit.Bairro)}</span>
-                              <span className="visit-meta-item">#{visit.CodCli}</span>
-                              {isAdmin && visit.Enfermeira && <span className="visit-meta-item"><UserRound size={12} />{visit.Enfermeira}</span>}
-                              {visit.RespostaCliente === 'CONFIRMADA' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-confirmed"><Check size={11} />Confirmada pelo cliente</span>}
-                              {visit.RespostaCliente === 'SOLICITOU_ALTERACAO' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-warning"><AlertTriangle size={11} />Cliente pediu alteração</span>}
-                              {visit.RespostaCliente === 'REJEITADA' && visit.Status === 'CANCELADA' && <span className="client-reply-pill is-rejected"><X size={11} />Recusada pelo cliente</span>}
-                              {visit.EvolucaoNoDiaId && visit.Status !== 'REALIZADA' && <button type="button" className="client-reply-pill is-saved cursor-pointer" onClick={() => openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId)} title="Abrir prontuário com a evolução salva"><CheckCircle2 size={11} />Histórico salvo</button>}
-                            </div>
-
-                            {overdue && (
-                              <div className="visit-overdue-banner" role="status">
-                                <AlertTriangle size={14} />
-                                <span>{visit.EvolucaoNoDiaId ? 'Evolução já salva hoje — clique no ícone verde (✓) para confirmar como realizada ou regularize o agendamento.' : <>Horário vencido — é obrigatório <strong>remarcar</strong>, marcar como <strong>não realizada</strong> ou <strong>cancelar</strong>.</>}</span>
-                              </div>
-                            )}
-
-                            {!overdue && visit.RespostaCliente === 'SOLICITOU_ALTERACAO' && visit.Status === 'CONFIRMADA' && (
-                              <div className="visit-client-alert-banner" role="status">
-                                <BellRing size={14} />
-                                <span>Cliente solicitou remarcação ou cancelamento pelo link. A visita segue confirmada até você remarcar ou cancelar.</span>
-                              </div>
-                            )}
-
-                            {visit.MotivoStatus && (
-                              <p className="visit-motivo-box"><strong>Motivo:</strong> {visit.MotivoStatus}</p>
-                            )}
-
-                            <div className="visit-card-footer">
-                              <div className="visit-card-directions">
-                                {address && (
-                                  <>
-                                    <a href={mapsUrl(address)} target="_blank" rel="noreferrer"><MapPin size={13} />Google Maps</a>
-                                    <a href={wazeUrl(address)} target="_blank" rel="noreferrer"><MapPin size={13} />Waze</a>
-                                  </>
-                                )}
-                              </div>
-                              <div className="visit-card-actions">
-                                {overdue ? (
-                                  <>
-                                    {['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status) && (
-                                      <button
-                                        type="button"
-                                        className={`icon-button btn-pastel-done-icon ${visit.EvolucaoNoDiaId ? 'has-history' : ''}`}
-                                        title={visit.EvolucaoNoDiaId ? 'Confirmar visita realizada (evolução já salva no histórico)' : 'Confirmar visita realizada (requer evolução salva)'}
-                                        aria-label="Confirmar visita realizada"
-                                        onClick={() => void completeVisit(visit)}
-                                      >
-                                        <CheckCircle2 size={16} />
-                                      </button>
-                                    )}
-                                    <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)}><Pencil size={13} />Remarcar</button>
-                                    <button type="button" className="btn-pastel-warn small" onClick={() => openRegularizeModal(visit, 'NAO_REALIZADA')}>Não realizada</button>
-                                    <button type="button" className="btn-pastel-cancel small" onClick={() => openRegularizeModal(visit, 'CANCELADA')}>Cancelar</button>
-                                  </>
-                                ) : (
-                                  <>
-                                    {['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status) && (
-                                      <button
-                                        type="button"
-                                        className={`icon-button btn-pastel-done-icon ${visit.EvolucaoNoDiaId ? 'has-history' : ''}`}
-                                        title={visit.EvolucaoNoDiaId ? 'Confirmar visita realizada (evolução já salva no histórico)' : 'Confirmar visita realizada (requer evolução salva)'}
-                                        aria-label="Confirmar visita realizada"
-                                        onClick={() => void completeVisit(visit)}
-                                      >
-                                        <CheckCircle2 size={16} />
-                                      </button>
-                                    )}
-                                    {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && (
-                                      <button
-                                        type="button"
-                                        className={`icon-button whatsapp-icon-btn ${visit.ConviteWhatsAppEm ? 'was-sent' : ''}`}
-                                        title={visit.TelefoneExibicao ? `Enviar confirmação no WhatsApp (${visit.TelefoneExibicao})` : 'Enviar confirmação no WhatsApp (telefone não cadastrado)'}
-                                        aria-label="Enviar confirmação no WhatsApp"
-                                        onClick={() => void dispatchWhatsAppInvite(visit)}
-                                      >
-                                        <WhatsAppIcon size={16} />
-                                      </button>
-                                    )}
-                                    {visit.Status === 'PENDENTE' && <button type="button" className="btn-pastel-confirm small" onClick={() => void updateVisit(visit.VisitaId, 'CONFIRMADA')}>Confirmar</button>}
-                                    {visit.Status === 'CONFIRMADA' && <button type="button" className="primary small" onClick={() => void startVisit(visit.VisitaId)}>Iniciar atendimento</button>}
-                                    {visit.Status === 'EM_ATENDIMENTO' && <button type="button" className="primary small" onClick={() => selectPatient(visit.CodCli, visit.VisitaId)}>Registrar evolução</button>}
-                                    {['PENDENTE', 'CONFIRMADA', 'NAO_REALIZADA'].includes(visit.Status) && <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)} title="Remarcar visita"><Pencil size={13} />Remarcar</button>}
-                                    {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && <button type="button" className="icon-button btn-pastel-cancel-icon" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => openRegularizeModal(visit, 'CANCELADA')}><X size={16} /></button>}
-                                    {visit.Status === 'REALIZADA' && <button type="button" className="btn-pastel-confirm small" onClick={() => openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId)}>Ver prontuário</button>}
-                                  </>
-                                )}
-                                {canDeleteRecords && (
-                                  <button type="button" className="icon-button danger-icon-btn" title="Excluir registro da visita" aria-label="Excluir registro da visita" onClick={() => void deleteVisit(visit)}>
-                                    <Trash2 size={15} />
+                              <div className="visit-card-body">
+                                <div className="visit-card-top">
+                                  <button type="button" className="visit-patient-btn" onClick={() => visit.Status === 'REALIZADA' ? openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId) : selectPatient(visit.CodCli)}>
+                                    <span>{visit.NomePaciente || `Paciente ${visit.CodCli}`}</span>
+                                    <ChevronRight size={15} />
                                   </button>
+                                  <span className={`status-pill ${pillTone}`}>{statusText}</span>
+                                </div>
+
+                                <div className="visit-card-meta-row">
+                                  <div className="visit-card-meta">
+                                    <span className="neighborhood-badge">{neighborhoodLabel(visit.Bairro)}</span>
+                                    <span className="visit-meta-item">#{visit.CodCli}</span>
+                                    {isAdmin && visit.Enfermeira && <span className="visit-meta-item"><UserRound size={12} />{visit.Enfermeira}</span>}
+                                    {visit.RespostaCliente === 'CONFIRMADA' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-confirmed"><Check size={11} />Confirmada pelo cliente</span>}
+                                    {visit.RespostaCliente === 'SOLICITOU_ALTERACAO' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-warning"><AlertTriangle size={11} />Cliente pediu alteração</span>}
+                                    {visit.RespostaCliente === 'REJEITADA' && visit.Status === 'CANCELADA' && <span className="client-reply-pill is-rejected"><X size={11} />Recusada pelo cliente</span>}
+                                    {visit.EvolucaoNoDiaId && visit.Status !== 'REALIZADA' && <button type="button" className="client-reply-pill is-saved cursor-pointer" onClick={() => openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId)} title="Abrir prontuário com a evolução salva"><CheckCircle2 size={11} />Histórico salvo</button>}
+                                  </div>
+                                  {address && (
+                                    <div className="visit-card-directions compact">
+                                      <a href={mapsUrl(address)} target="_blank" rel="noreferrer" title="Abrir no Google Maps"><MapPin size={12} />Maps</a>
+                                      <a href={wazeUrl(address)} target="_blank" rel="noreferrer" title="Abrir no Waze"><MapPin size={12} />Waze</a>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {overdue && (
+                                  <div className="visit-overdue-banner" role="status">
+                                    <AlertTriangle size={14} />
+                                    <span>{visit.EvolucaoNoDiaId ? 'Evolução já salva hoje — clique no ícone verde (✓) para confirmar como realizada ou regularize o agendamento.' : <>Horário vencido — é obrigatório <strong>remarcar</strong>, marcar como <strong>não realizada</strong> ou <strong>cancelar</strong>.</>}</span>
+                                  </div>
                                 )}
+
+                                {!overdue && visit.RespostaCliente === 'SOLICITOU_ALTERACAO' && visit.Status === 'CONFIRMADA' && (
+                                  <div className="visit-client-alert-banner" role="status">
+                                    <BellRing size={14} />
+                                    <span>Cliente solicitou remarcação ou cancelamento pelo link. A visita segue confirmada até você remarcar ou cancelar.</span>
+                                  </div>
+                                )}
+
+                                {visit.MotivoStatus && (
+                                  <p className="visit-motivo-box"><strong>Motivo:</strong> {visit.MotivoStatus}</p>
+                                )}
+
+                                <div className="visit-card-action-bar">
+                                  {(canSendWhatsApp || canMarkDone) && (
+                                    <div className="visit-quick-icons">
+                                      {canSendWhatsApp && (
+                                        <button
+                                          type="button"
+                                          className={`icon-button whatsapp-icon-btn ${visit.ConviteWhatsAppEm ? 'was-sent' : ''}`}
+                                          title={visit.TelefoneExibicao ? `Enviar confirmação no WhatsApp (${visit.TelefoneExibicao})` : 'Enviar confirmação no WhatsApp (telefone não cadastrado)'}
+                                          aria-label="Enviar confirmação no WhatsApp"
+                                          onClick={() => void dispatchWhatsAppInvite(visit)}
+                                        >
+                                          <WhatsAppIcon size={16} />
+                                        </button>
+                                      )}
+                                      {canMarkDone && (
+                                        <button
+                                          type="button"
+                                          className={`icon-button btn-pastel-done-icon ${visit.EvolucaoNoDiaId ? 'has-history' : ''}`}
+                                          title={visit.EvolucaoNoDiaId ? 'Confirmar visita realizada (evolução já salva no histórico)' : 'Confirmar visita realizada (requer evolução salva)'}
+                                          aria-label="Confirmar visita realizada"
+                                          onClick={() => void completeVisit(visit)}
+                                        >
+                                          <CheckCircle2 size={16} />
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  <div className="visit-main-actions">
+                                    {overdue ? (
+                                      <>
+                                        <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)}><Pencil size={13} />Remarcar</button>
+                                        <button type="button" className="btn-pastel-warn small" onClick={() => openRegularizeModal(visit, 'NAO_REALIZADA')}>Não realizada</button>
+                                        <button type="button" className="btn-pastel-cancel small" onClick={() => openRegularizeModal(visit, 'CANCELADA')}>Cancelar</button>
+                                      </>
+                                    ) : (
+                                      <>
+                                        {visit.Status === 'PENDENTE' && <button type="button" className="btn-pastel-confirm small" onClick={() => void updateVisit(visit.VisitaId, 'CONFIRMADA')}>Confirmar</button>}
+                                        {visit.Status === 'CONFIRMADA' && <button type="button" className="primary small" onClick={() => void startVisit(visit.VisitaId)}>Iniciar</button>}
+                                        {visit.Status === 'EM_ATENDIMENTO' && <button type="button" className="primary small" onClick={() => selectPatient(visit.CodCli, visit.VisitaId)}>Registrar evolução</button>}
+                                        {['PENDENTE', 'CONFIRMADA', 'NAO_REALIZADA'].includes(visit.Status) && <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)} title="Remarcar visita"><Pencil size={13} />Remarcar</button>}
+                                        {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && <button type="button" className="icon-button btn-pastel-cancel-icon" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => openRegularizeModal(visit, 'CANCELADA')}><X size={16} /></button>}
+                                        {visit.Status === 'REALIZADA' && <button type="button" className="btn-pastel-confirm small" onClick={() => openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId)}>Ver prontuário</button>}
+                                      </>
+                                    )}
+                                    {canDeleteRecords && (
+                                      <button type="button" className="icon-button danger-icon-btn" title="Excluir registro da visita" aria-label="Excluir registro da visita" onClick={() => void deleteVisit(visit)}>
+                                        <Trash2 size={15} />
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            </div>
-                          </article>
-                        )
-                      })}
-                    </div>
+                            </article>
+                          )
+                        })}
+                      </div>
+                      <footer className="agenda-day-footer">
+                        <CalendarDays size={14} />
+                        <span><strong>{dayVisits.filter(v => v.Status !== 'CANCELADA').length}</strong> {dayVisits.filter(v => v.Status !== 'CANCELADA').length === 1 ? 'visita programada para este dia' : 'visitas programadas para este dia'}</span>
+                      </footer>
+                    </>
                   )}
                 </section>
               </div>

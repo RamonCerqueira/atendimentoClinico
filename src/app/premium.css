@@ -5201,3 +5201,220 @@ input, select, textarea {
     color: #64748b;
   }
 }
+
+/* === Visitas do Dia v2: Coluna de Horário à Esquerda + Barra de Ações Sem Empilhamento === */
+.agenda-split {
+  grid-template-columns: minmax(0, 1.12fr) minmax(440px, 1fr) !important;
+}
+.agenda-day-heading {
+  align-items: center !important;
+}
+.agenda-day-heading-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.agenda-day-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--brand) 0%, #c82e77 100%);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 28%, transparent);
+}
+.agenda-day-heading p {
+  text-transform: capitalize;
+}
+.visit-card-v2 {
+  display: grid !important;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 14px !important;
+  padding: 13px 15px !important;
+  align-items: stretch;
+  border-radius: 14px !important;
+}
+.visit-time-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 6px;
+  border-radius: 11px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  flex-shrink: 0;
+}
+.visit-time-rail svg {
+  color: var(--subtle);
+}
+.visit-time-rail strong {
+  font-size: 15.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.visit-time-rail.tone-pendente {
+  background: color-mix(in srgb, #fef6e4 75%, var(--paper));
+  border-color: color-mix(in srgb, #f4cb7d 55%, var(--line));
+}
+.visit-time-rail.tone-confirmada,
+.visit-time-rail.tone-confirmed {
+  background: color-mix(in srgb, #e6f7fa 75%, var(--paper));
+  border-color: color-mix(in srgb, #8bd4e2 55%, var(--line));
+}
+.visit-time-rail.tone-realizada {
+  background: color-mix(in srgb, #eafbf0 75%, var(--paper));
+  border-color: color-mix(in srgb, #86efac 55%, var(--line));
+}
+.visit-time-rail.is-overdue,
+.visit-time-rail.tone-overdue,
+.visit-time-rail.tone-missed {
+  background: color-mix(in srgb, #fdecec 80%, var(--paper));
+  border-color: color-mix(in srgb, #f5b5b5 60%, var(--line));
+  color: var(--danger);
+}
+.visit-time-rail.is-overdue svg {
+  color: var(--danger);
+}
+.visit-card-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.visit-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.visit-card-top .visit-patient-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.visit-card-top .visit-patient-btn span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.visit-card-top .status-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.visit-card-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.visit-card-directions.compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.visit-card-directions.compact a {
+  min-height: 26px !important;
+  padding: 2px 8px !important;
+  border-radius: 7px !important;
+  font-size: 11.5px !important;
+  gap: 4px !important;
+}
+.visit-card-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.visit-quick-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.visit-main-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.visit-card-action-bar .icon-button {
+  width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+}
+.visit-card-action-bar .small {
+  min-height: 34px !important;
+  padding: 5px 11px !important;
+  font-size: 12.5px !important;
+  white-space: nowrap;
+}
+.agenda-day-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 16px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.agenda-day-footer svg {
+  color: var(--brand);
+  flex-shrink: 0;
+}
+.agenda-day-footer strong {
+  color: var(--ink);
+}
+:root[data-theme="dark"] .visit-time-rail.tone-pendente { background: rgba(217, 119, 6, .14); border-color: rgba(244, 203, 125, .28); }
+:root[data-theme="dark"] .visit-time-rail.tone-confirmada,
+:root[data-theme="dark"] .visit-time-rail.tone-confirmed { background: rgba(108, 197, 213, .14); border-color: rgba(108, 197, 213, .3); }
+:root[data-theme="dark"] .visit-time-rail.tone-realizada { background: rgba(34, 197, 94, .14); border-color: rgba(34, 197, 94, .3); }
+:root[data-theme="dark"] .visit-time-rail.is-overdue,
+:root[data-theme="dark"] .visit-time-rail.tone-overdue,
+:root[data-theme="dark"] .visit-time-rail.tone-missed { background: rgba(220, 38, 38, .15); border-color: rgba(248, 113, 113, .32); }
+
+@media (max-width: 1220px) {
+  .agenda-split {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@media (max-width: 600px) {
+  .visit-card-v2 {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+  .visit-time-rail {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 7px 11px;
+    gap: 7px;
+  }
+  .visit-card-top {
+    flex-wrap: wrap;
+  }
+  .visit-main-actions {
+    margin-left: 0;
+    flex: 1 1 auto;
+  }
+  .visit-main-actions > button:not(.icon-button) {
+    flex: 1 1 auto;
+  }
+  .agenda-day-footer {
+    margin: 0 12px 12px;
+  }
+}

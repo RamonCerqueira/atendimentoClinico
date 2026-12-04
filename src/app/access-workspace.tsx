@@ -9,11 +9,13 @@ type ProfessionalRow = {
   bairro: string | null; codSeg: number | null; segmento: string
   codUsu: number | null; usuario: string | null; emailAcesso: string | null; perfil: string | null
   habilitada: boolean; podeExcluir: boolean; isOtavio: boolean; temSenha: boolean
+  nomeCompleto?: string | null; coren?: string | null; categoriaProfissional?: string | null
 }
 type SystemUserRow = {
   codUsu: number; usuario: string; email: string | null; perfil: string | null
   op106: string | null; habilitada: boolean; podeExcluir: boolean; isOtavio: boolean
   temSenha: boolean; codCli: number | null
+  nomeCompleto?: string | null; coren?: string | null; categoriaProfissional?: string | null
 }
 type AccessSummary = { habilitadas: number; totalEnfermagem: number; totalUsuariosSenha: number }
 
@@ -89,6 +91,9 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
   const [modal, setModal] = useState<ModalTarget | null>(null)
   const [formUsuario, setFormUsuario] = useState('')
   const [formEmail, setFormEmail] = useState('')
+  const [formNomeCompleto, setFormNomeCompleto] = useState('')
+  const [formCoren, setFormCoren] = useState('')
+  const [formCategoria, setFormCategoria] = useState('Enfermeira(o)')
   const [formHabilitada, setFormHabilitada] = useState(true)
   const [formPodeExcluir, setFormPodeExcluir] = useState(false)
   const [changePassword, setChangePassword] = useState(false)
@@ -138,7 +143,10 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
       })
       setFormUsuario(row.usuario || '')
       setFormEmail(row.emailAcesso || row.email || '')
-      setFormHabilitada(row.habilitada ? true : true)
+      setFormNomeCompleto(row.nomeCompleto || row.nome || '')
+      setFormCoren(row.coren || '')
+      setFormCategoria(row.categoriaProfissional || 'Enfermeira(o)')
+      setFormHabilitada(Boolean(row.habilitada))
       setFormPodeExcluir(row.podeExcluir)
       setChangePassword(false)
       setFormSenha('')
@@ -155,6 +163,9 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
       })
       setFormUsuario(suggested)
       setFormEmail((row.email || '').slice(0, 40))
+      setFormNomeCompleto(row.nome || '')
+      setFormCoren('')
+      setFormCategoria('Enfermeira(o)')
       setFormHabilitada(true)
       setFormPodeExcluir(false)
       setChangePassword(true)
@@ -178,6 +189,9 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
     })
     setFormUsuario(u.usuario)
     setFormEmail(u.email || '')
+    setFormNomeCompleto(u.nomeCompleto || '')
+    setFormCoren(u.coren || '')
+    setFormCategoria(u.categoriaProfissional || 'Enfermeira(o)')
     setFormHabilitada(u.habilitada)
     setFormPodeExcluir(u.podeExcluir)
     setChangePassword(false)
@@ -218,6 +232,9 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
             codUsu: modal.codUsu,
             codCli: modal.codCli,
             habilitada: formHabilitada,
+            nomeCompleto: formNomeCompleto.trim().slice(0, 120),
+            coren: formCoren.trim().toUpperCase().slice(0, 40),
+            categoriaProfissional: formCategoria.trim().slice(0, 60),
             ...(podeGerenciarExclusao ? { podeExcluir: modal.isOtavio ? true : formPodeExcluir } : {}),
             senha: changePassword ? formSenha : '',
           }
@@ -225,6 +242,9 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
             codCli: modal.codCli,
             usuario: formUsuario.trim().slice(0, 20),
             email: formEmail.trim().slice(0, 40),
+            nomeCompleto: formNomeCompleto.trim().slice(0, 120),
+            coren: formCoren.trim().toUpperCase().slice(0, 40),
+            categoriaProfissional: formCategoria.trim().slice(0, 60),
             habilitada: formHabilitada,
             ...(podeGerenciarExclusao ? { podeExcluir: formPodeExcluir } : {}),
             senha: formSenha,
@@ -478,6 +498,26 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
                   <div><small>E-MAIL</small><strong>{modal.email || 'Não informado'}</strong></div>
                 </div>
               )}
+
+              <div className="incident-form-grid">
+                <label className="input-field">
+                  <span>Nome completo (assinatura no prontuário)</span>
+                  <input value={formNomeCompleto} maxLength={120} onChange={e => setFormNomeCompleto(e.target.value)} placeholder="Ex.: Mariana Valverde Souza" />
+                </label>
+                <label className="input-field">
+                  <span>COREN / UF</span>
+                  <input value={formCoren} maxLength={40} onChange={e => setFormCoren(e.target.value.toUpperCase())} placeholder="Ex.: COREN-BA 123456-ENF" />
+                </label>
+                <label className="input-field">
+                  <span>Categoria profissional</span>
+                  <select value={formCategoria} onChange={e => setFormCategoria(e.target.value)}>
+                    <option value="Enfermeira(o)">Enfermeira(o)</option>
+                    <option value="Técnica(o) de Enfermagem">Técnica(o) de Enfermagem</option>
+                    <option value="Coordenação Clínica">Coordenação Clínica</option>
+                    <option value="Administração">Administração</option>
+                  </select>
+                </label>
+              </div>
 
               <div className="access-toggle-row access-toggle-switch-row">
                 <div>

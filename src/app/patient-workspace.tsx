@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronDown, FileText, HeartPulse, MapPin, Star, Stethoscope, Trash2, TrendingUp, UserRound } from 'lucide-react'
+import { AlertTriangle, ChevronDown, FileText, HeartPulse, MapPin, Star, Stethoscope, Trash2, TrendingUp, UserRound } from 'lucide-react'
 import type { CarePlan, CarePlanDraft } from './care-plan-workspace'
 import ClinicalEvolutionForm from './clinical-evolution-form'
 
@@ -105,7 +105,7 @@ function VitalTrend({ evolutions }: { evolutions: Evolution[] }) {
 }
 
 export default function PatientWorkspace({ patient, scale, profile, evolutions, form, setForm, saving, draftState, draftOwnerName, onSave, onToggle, plan, planVersions, planDraft, setPlanDraft, savingPlan, onSavePlan, canDelete = false, onDeleteEvolution, onOpenMedicalRecord }: {
-  patient: Patient | null; scale?: Scale; profile: Profile | null; evolutions: Evolution[]; form: Form; setForm: (form: Form) => void; saving: boolean; draftState: 'clean' | 'loading' | 'saving' | 'saved' | 'error'; draftOwnerName?: string | null;
+  patient: Patient | null; scale?: Scale; profile: Profile | null; evolutions: Evolution[]; form: Form; setForm: (form: Form) => void; saving: boolean; draftState: 'clean' | 'loading' | 'saving' | 'saved' | 'offline' | 'error'; draftOwnerName?: string | null;
   onSave: (event: React.FormEvent) => void; onToggle: (field: 'pele' | 'curativos', value: string) => void
   plan: CarePlan | null; planVersions: CarePlan[]; planDraft: CarePlanDraft; setPlanDraft: (draft: CarePlanDraft) => void; savingPlan: boolean; onSavePlan: (event: React.FormEvent) => void
   canDelete?: boolean; onDeleteEvolution?: (evolucaoId: number) => void; onOpenMedicalRecord?: (codCli: number, evolucaoId?: number | null) => void
@@ -123,6 +123,19 @@ export default function PatientWorkspace({ patient, scale, profile, evolutions, 
     <details className="patient-profile panel">
       <summary className="profile-summary">
         <div className="profile-heading"><div className="avatar profile-avatar">{name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</div><div className="profile-name"><span className="eyebrow">FICHA DO PACIENTE · #{patient.id}</span><h2>{name}</h2><p>{patient.segmento || 'Idoso'}{age !== null ? ` · ${age} anos` : ''}{patient.bairro ? ` · ${patient.bairro}` : ''}{patient.cidade ? `, ${patient.cidade}` : ''}</p></div><span className="active-tag"><span className="online-dot" /> {scale ? 'Escala ativa' : 'Sem escala ativa'}</span><span className="profile-expand" aria-hidden="true"><ChevronDown size={18} /><span className="expand-open">Ver ficha completa</span><span className="expand-close">Recolher ficha</span></span></div>
+        {(profile?.Patologias || profile?.OutrosPatologias || plan?.Riscos) && (
+          <div className="patient-critical-strip" role="note" aria-label="Alergias, patologias e riscos críticos">
+            <AlertTriangle size={14} />
+            <div>
+              {(profile?.Patologias || profile?.OutrosPatologias) && (
+                <span><strong>Patologias / Alergias:</strong> {[profile?.Patologias, profile?.OutrosPatologias].filter(Boolean).join(' · ')}</span>
+              )}
+              {plan?.Riscos && (
+                <span><strong>Riscos / Alertas:</strong> {plan.Riscos}</span>
+              )}
+            </div>
+          </div>
+        )}
       </summary>
       <div className="profile-expanded">
       <div className="profile-facts"><div><span>NASCIMENTO</span><strong>{patient.data_nascimento ? new Date(`${patient.data_nascimento.slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : 'Não informado'}{patient.sexo ? ` · ${patient.sexo}` : ''}</strong></div><div><span>CONTATO</span><strong>{patient.celular || patient.telefone || 'Não informado'}</strong></div><div><span>ENDEREÇO</span><strong>{[patient.endereco, patient.bairro, patient.cidade].filter(Boolean).join(', ') || 'Não informado'}</strong></div><div><span>RESPONSÁVEL</span><strong>{patient.responsavel_nome || 'Não informado'}</strong></div></div>

@@ -2,13 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Activity, AlertTriangle, ArrowLeft, ArrowLeftRight, CalendarDays, Check, ChevronLeft, ChevronRight,
+  Activity, AlertTriangle, ArrowLeft, ArrowLeftRight, CalendarDays, Camera, Check, ChevronLeft, ChevronRight,
   ClipboardCheck, ClipboardList, Clock3, Copy, FileText, HeartPulse, MapPin, Pill, Plus, Printer,
   RefreshCw, Search, ShieldAlert, Star, Stethoscope, Trash2, TrendingUp, UserRound,
 } from 'lucide-react'
 import {
   CLINICAL_VITALS_META, formatVitalDelta, parseStoredStringList, type VitalFieldKey,
 } from '@/lib/clinicalVitals'
+import ClinicalAttachmentsPanel, { type ClinicalAttachment } from '@/components/clinical-attachments-panel'
+import GeriatricScalesPanel, { type GeriatricScaleRow } from '@/components/geriatric-scales-panel'
+import ClinicalMedicationsPanel, { type ClinicalMedication } from '@/components/clinical-medications-panel'
+import { parseCareRoutine } from './care-plan-workspace'
 
 type RecordPatient = {
   id: number; responsavel_id?: number | null; nome: string; razao?: string | null
@@ -29,6 +33,7 @@ type RecordAnamnesis = {
 }
 type RecordEvolution = {
   EvolucaoId: number; CodCli: number; VisitaId?: number | null; DataHora: string; Enfermeira?: string | null
+  EnfermeiraNomeCompleto?: string | null; EnfermeiraCoren?: string | null; EnfermeiraCategoria?: string | null
   PressaoArterial?: string | null; Spo2?: string | null; FrequenciaCardiaca?: string | null
   Temperatura?: string | null; FrequenciaRespiratoria?: string | null; Hgt?: string | null
   Consciencia?: string | null; CondicaoGeral?: string | null; Pele?: string | null; Observacoes?: string | null
@@ -41,14 +46,15 @@ type RecordEvolution = {
 }
 type RecordCarePlan = {
   PlanoId: number; Objetivos?: string | null; Cuidados?: string | null; Riscos?: string | null
-  Contatos?: string | null; RevisarEm?: string | null; CriadoEm: string; Enfermeira?: string | null
+  Contatos?: string | null; RotinaChecklist?: string | null; RevisarEm?: string | null; CriadoEm: string; Enfermeira?: string | null; EnfermeiraCoren?: string | null
 }
 type RecordIncident = {
   IntercorrenciaId: number; Categoria: string; Gravidade: string; Relato: string
-  Conduta?: string | null; Encaminhamento?: string | null; Status: string; DataHora: string; Enfermeira?: string | null
+  Conduta?: string | null; Encaminhamento?: string | null; Comunicados?: string | null; Desfecho?: string | null; Status: string; DataHora: string; Enfermeira?: string | null
 }
 type RecordVisit = {
   VisitaId: number; DataHora: string; Status: string; StatusEfetivo: string; StatusLabel: string
+  DuracaoMinutos?: number | null
   Enfermeira?: string | null; MotivoStatus?: string | null; EvolucaoId?: number | null
 }
 
@@ -61,6 +67,9 @@ type ProntuarioPayload = {
   planosVersoes: RecordCarePlan[]
   intercorrencias: RecordIncident[]
   visitas: RecordVisit[]
+  anexos?: ClinicalAttachment[]
+  escalasGeriatricas?: GeriatricScaleRow[]
+  medicamentosClinicos?: ClinicalMedication[]
 }
 
 function calcAge(dateStr?: string | null): number | null {
@@ -217,7 +226,8 @@ export default function MedicalRecordWorkspace({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [tab, setTab] = useState<'evolucoes' | 'contexto' | 'ocorrencias'>('evolucoes')
+  const [tab, setTab] = useState<'evolucoes' | 'contexto' | 'escalas' | 'anexos' | 'ocorrencias'>('evolucoes')
+  const [consolidatedPrint, setConsolidatedPrint] = useState(false)
   const [selectedEvoId, setSelectedEvoId] = useState<number | null>(initialEvolutionId ?? null)
   const [evoSearch, setEvoSearch] = useState('')
   const [compareMode, setCompareMode] = useState(false)
@@ -349,13 +359,18 @@ export default function MedicalRecordWorkspace({
   }
 
   async function handleDeleteEvolution(evolucaoId: number) {
-    if (!window.confirm('Deseja excluir permanentemente este registro de evolução clínica? Esta ação fica registrada na auditoria.')) return
+    const motivo = window.prompt('Motivo da exclusão desta evolução clínica (opcional — o registro ficará preservado na auditoria):', '')
+    if (motivo === null) return
     setError(''); setNotice('')
     try {
-      const response = await fetch(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/${evolucaoId}`, { method: 'DELETE' })
+      const response = await fetch(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/${evolucaoId}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ motivo: motivo.trim() || undefined }),
+      })
       const res = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(res.mensagem || 'Não foi possível excluir a evolução.')
-      setNotice('Evolução clínica excluída com sucesso.')
+      setNotice('Evolução clínica arquivada na auditoria.')
       await load()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Não foi possível excluir a evolução.')
@@ -390,14 +405,26 @@ export default function MedicalRecordWorkspace({
 
   if (!data) return null
   const { paciente, escala, anamnese, planoAtual, planosVersoes, intercorrencias, visitas } = data
+  const anexos = data.anexos || []
+  const escalasGeriatricas = data.escalasGeriatricas || []
+  const medicamentosClinicos = data.medicamentosClinicos || []
+  const careRoutine = parseCareRoutine(planoAtual?.RotinaChecklist)
   const age = calcAge(paciente.data_nascimento)
   const completedVisits = visitas.filter(v => v.Status === 'REALIZADA').length
   const plannedVisits = visitas.filter(v => v.Status !== 'CANCELADA').length
   const adherenceRate = plannedVisits ? Math.round((completedVisits * 100) / plannedVisits) : null
   const openIncidentsCount = intercorrencias.filter(i => i.Status !== 'RESOLVIDA').length
 
+  function triggerConsolidatedPrint() {
+    setConsolidatedPrint(true)
+    window.setTimeout(() => {
+      window.print()
+      window.setTimeout(() => setConsolidatedPrint(false), 600)
+    }, 120)
+  }
+
   return (
-    <section className="medical-record-workspace">
+    <section className={`medical-record-workspace ${consolidatedPrint ? 'is-consolidated-print' : ''}`}>
       {/* Cabeçalho oficial para impressão / PDF */}
       <header className="record-print-header">
         <img src="/logo01.svg" alt="Cuida e Amor" />
@@ -427,7 +454,10 @@ export default function MedicalRecordWorkspace({
             {copied ? <Check size={14} /> : <Copy size={14} />}{copied ? 'Resumo copiado' : 'Copiar resumo'}
           </button>
           <button type="button" className="secondary small" onClick={() => window.print()}>
-            <Printer size={14} />Imprimir / PDF
+            <Printer size={14} />Imprimir folha
+          </button>
+          <button type="button" className="btn-pastel-confirm small" onClick={triggerConsolidatedPrint}>
+            <FileText size={14} />PDF Consolidado
           </button>
           <button type="button" className="primary small" onClick={() => onNewEvolution(paciente.id)}>
             <Plus size={15} />Nova evolução
@@ -473,6 +503,21 @@ export default function MedicalRecordWorkspace({
           </div>
         </div>
 
+        {/* Faixa permanente de Alergias / Patologias / Riscos */}
+        {(anamnese?.Patologias || anamnese?.OutrosPatologias || planoAtual?.Riscos) && (
+          <div className="patient-critical-strip" role="note" aria-label="Patologias, alergias e riscos críticos">
+            <AlertTriangle size={15} />
+            <div>
+              {(anamnese?.Patologias || anamnese?.OutrosPatologias) && (
+                <span><strong>Patologias / Alergias:</strong> {[anamnese?.Patologias, anamnese?.OutrosPatologias].filter(Boolean).join(' · ')}</span>
+              )}
+              {planoAtual?.Riscos && (
+                <span><strong>Riscos / Alertas:</strong> {planoAtual.Riscos}</span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Faixa de Alertas Clínicos Automáticos */}
         {clinicalAlerts.length > 0 && (
           <div className="record-alert-strip" role="status" aria-label="Sinais de atenção clínica">
@@ -489,13 +534,19 @@ export default function MedicalRecordWorkspace({
       {/* Navegação interna do Prontuário 360° */}
       <nav className="report-subnav no-print" aria-label="Seções do prontuário">
         <button type="button" className={tab === 'evolucoes' ? 'active' : ''} onClick={() => setTab('evolucoes')}>
-          <Stethoscope size={16} />Evoluções & Sinais ({evolutions.length})
+          <Stethoscope size={16} />Evoluções ({evolutions.length})
         </button>
         <button type="button" className={tab === 'contexto' ? 'active' : ''} onClick={() => setTab('contexto')}>
-          <ClipboardList size={16} />Anamnese, Medicamentos & Plano
+          <ClipboardList size={16} />Anamnese, Meds & Plano
+        </button>
+        <button type="button" className={tab === 'escalas' ? 'active' : ''} onClick={() => setTab('escalas')}>
+          <ClipboardCheck size={16} />Escalas ({escalasGeriatricas.length})
+        </button>
+        <button type="button" className={tab === 'anexos' ? 'active' : ''} onClick={() => setTab('anexos')}>
+          <Camera size={16} />Fotos & Anexos ({anexos.length})
         </button>
         <button type="button" className={tab === 'ocorrencias' ? 'active' : ''} onClick={() => setTab('ocorrencias')}>
-          <ShieldAlert size={16} />Intercorrências & Visitas ({openIncidentsCount > 0 ? `${openIncidentsCount} abertas · ` : ''}{visitas.length})
+          <ShieldAlert size={16} />Intercorr. & Visitas ({openIncidentsCount > 0 ? `${openIncidentsCount} · ` : ''}{visitas.length})
         </button>
       </nav>
 
@@ -796,7 +847,12 @@ export default function MedicalRecordWorkspace({
 
                   <footer className="record-print-signature">
                     <div>
-                      <span>Responsável pelo registro: <strong>{activeEvo.Enfermeira || 'Equipe de enfermagem Cuida e Amor'}</strong></span>
+                      <span>
+                        Responsável pelo registro:{' '}
+                        <strong>{activeEvo.EnfermeiraNomeCompleto || activeEvo.Enfermeira || 'Equipe de enfermagem Cuida e Amor'}</strong>
+                        {activeEvo.EnfermeiraCoren ? ` · ${activeEvo.EnfermeiraCoren}` : ''}
+                        {activeEvo.EnfermeiraCategoria ? ` (${activeEvo.EnfermeiraCategoria})` : ''}
+                      </span>
                       <small>Registro imutável #{activeEvo.EvolucaoId} · {new Date(activeEvo.DataHora).toLocaleString('pt-BR')}</small>
                     </div>
                   </footer>
@@ -839,41 +895,18 @@ export default function MedicalRecordWorkspace({
             )}
           </section>
 
-          <section className="panel record-sheet">
-            <div className="panel-heading">
-              <div>
-                <h2><Pill size={16} className="inline mr-1.5 text-[var(--brand)]" />Medicamentos em uso</h2>
-                <p>Prescrições registradas na ficha clínica do idoso.</p>
-              </div>
-            </div>
-            {anamnese?.FichaAnamnese_Medicamento?.length ? (
-              <div className="report-table-scroll">
-                <table className="report-table">
-                  <thead>
-                    <tr><th>Medicamento</th><th>Dose</th><th>Horários</th><th>Motivo</th></tr>
-                  </thead>
-                  <tbody>
-                    {anamnese.FichaAnamnese_Medicamento.map(med => (
-                      <tr key={med.MedicamentoId}>
-                        <td><strong>{med.Nome || '—'}</strong></td>
-                        <td>{med.Dose || '—'}</td>
-                        <td>{med.Horarios || '—'}</td>
-                        <td>{med.Motivo || '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="empty-state"><span>Nenhum medicamento listado na anamnese.</span></div>
-            )}
-          </section>
+          <ClinicalMedicationsPanel
+            patientId={paciente.id}
+            legacyMeds={anamnese?.FichaAnamnese_Medicamento || []}
+            clinicalMeds={medicamentosClinicos}
+            onChanged={load}
+          />
 
           <section className="panel record-sheet record-span-full">
             <div className="panel-heading">
               <div>
                 <h2>Plano de Cuidado vigente</h2>
-                <p>{planoAtual ? `Atualizado em ${new Date(planoAtual.CriadoEm).toLocaleDateString('pt-BR')} por ${planoAtual.Enfermeira || 'equipe clínica'}` : 'Nenhum plano de cuidado registrado ainda.'}</p>
+                <p>{planoAtual ? `Atualizado em ${new Date(planoAtual.CriadoEm).toLocaleDateString('pt-BR')} por ${planoAtual.Enfermeira || 'equipe clínica'}${planoAtual.EnfermeiraCoren ? ` (${planoAtual.EnfermeiraCoren})` : ''}` : 'Nenhum plano de cuidado registrado ainda.'}</p>
               </div>
               {planoAtual?.RevisarEm && (
                 <span className="pending-badge tone-teal">Revisar em {new Date(`${String(planoAtual.RevisarEm).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR')}</span>
@@ -881,6 +914,15 @@ export default function MedicalRecordWorkspace({
             </div>
             {planoAtual ? (
               <div className="record-section">
+                {(careRoutine.decubito || careRoutine.hidratacao || careRoutine.dietaVia || careRoutine.curativoFreq || (careRoutine.dispositivos && careRoutine.dispositivos.length > 0)) && (
+                  <div className="record-eval-grid" style={{ marginBottom: 12 }}>
+                    {careRoutine.decubito && <div><small>MUDANÇA DE DECÚBITO</small><strong>{careRoutine.decubito}</strong></div>}
+                    {careRoutine.hidratacao && <div><small>OFERTA HÍDRICA</small><strong>{careRoutine.hidratacao}</strong></div>}
+                    {careRoutine.dietaVia && <div><small>DIETA / VIA</small><strong>{careRoutine.dietaVia}</strong></div>}
+                    {careRoutine.curativoFreq && <div><small>CURATIVOS</small><strong>{careRoutine.curativoFreq}</strong></div>}
+                    {careRoutine.dispositivos && careRoutine.dispositivos.length > 0 && <div><small>DISPOSITIVOS</small><strong>{careRoutine.dispositivos.join(', ')}</strong></div>}
+                  </div>
+                )}
                 <div className="record-eval-grid">
                   <div><small>OBJETIVOS DO CUIDADO</small><div className="record-obs-box mt-1">{planoAtual.Objetivos || 'Não informado'}</div></div>
                   <div><small>CUIDADOS E ORIENTAÇÕES</small><div className="record-obs-box mt-1">{planoAtual.Cuidados || 'Não informado'}</div></div>
@@ -898,6 +940,25 @@ export default function MedicalRecordWorkspace({
             )}
           </section>
         </div>
+      )}
+
+      {/* ABA 3: ESCALAS GERIÁTRICAS */}
+      {tab === 'escalas' && (
+        <GeriatricScalesPanel
+          patientId={paciente.id}
+          evaluations={escalasGeriatricas}
+          onChanged={load}
+        />
+      )}
+
+      {/* ABA 4: FOTOS & ANEXOS CLÍNICOS */}
+      {tab === 'anexos' && (
+        <ClinicalAttachmentsPanel
+          patientId={paciente.id}
+          attachments={anexos}
+          canDelete={canDelete}
+          onChanged={load}
+        />
       )}
 
       {/* ABA 3: INTERCORRÊNCIAS & VISITAS */}
@@ -925,6 +986,8 @@ export default function MedicalRecordWorkspace({
                       <p className="mt-2 text-sm text-[var(--ink)]">{inc.Relato}</p>
                       {inc.Conduta && <p className="mt-1 text-xs text-[var(--muted)]"><strong>Conduta:</strong> {inc.Conduta}</p>}
                       {inc.Encaminhamento && <p className="mt-1 text-xs text-[var(--muted)]"><strong>Encaminhamento:</strong> {inc.Encaminhamento}</p>}
+                      {inc.Comunicados && <p className="mt-1 text-xs text-[var(--muted)]"><strong>Comunicados:</strong> {inc.Comunicados}</p>}
+                      {inc.Desfecho && <p className="mt-1 text-xs text-[var(--muted)]"><strong>Desfecho:</strong> {inc.Desfecho}</p>}
                     </article>
                   )
                 })}
@@ -949,7 +1012,7 @@ export default function MedicalRecordWorkspace({
                     <article key={v.VisitaId} className="record-visit-row">
                       <div>
                         <strong>{new Date(v.DataHora).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })} · {new Date(v.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</strong>
-                        <small>{v.Enfermeira || 'Equipe clínica'}{v.MotivoStatus ? ` · ${v.MotivoStatus}` : ''}</small>
+                        <small>{v.Enfermeira || 'Equipe clínica'}{v.DuracaoMinutos ? ` · Duração: ${v.DuracaoMinutos} min` : ''}{v.MotivoStatus ? ` · ${v.MotivoStatus}` : ''}</small>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className={`status-pill compact ${stClass}`}>{v.StatusLabel}</span>
@@ -972,6 +1035,49 @@ export default function MedicalRecordWorkspace({
             )}
           </section>
         </div>
+      )}
+
+      {/* Relatório Consolidado exclusivo para Impressão / PDF */}
+      {consolidatedPrint && (
+        <section className="record-consolidated-sheet">
+          <h2>Resumo Consolidado do Prontuário — {paciente.nome} (#{paciente.id})</h2>
+          {anamnese && (
+            <div className="consolidated-block">
+              <h3>Anamnese & Alergias</h3>
+              <p><strong>Motivo:</strong> {anamnese.MotivoConsulta || '—'} · <strong>Patologias/Alergias:</strong> {[anamnese.Patologias, anamnese.OutrosPatologias].filter(Boolean).join(', ') || '—'}</p>
+            </div>
+          )}
+          {planoAtual && (
+            <div className="consolidated-block">
+              <h3>Plano de Cuidado Vigente</h3>
+              <p><strong>Objetivos:</strong> {planoAtual.Objetivos || '—'}</p>
+              <p><strong>Cuidados:</strong> {planoAtual.Cuidados || '—'}</p>
+              <p><strong>Riscos:</strong> {planoAtual.Riscos || '—'}</p>
+            </div>
+          )}
+          {escalasGeriatricas.length > 0 && (
+            <div className="consolidated-block">
+              <h3>Escalas Geriátricas Recentes</h3>
+              <ul>
+                {escalasGeriatricas.slice(0, 8).map(sc => (
+                  <li key={sc.AvaliacaoId}>{new Date(sc.DataHora).toLocaleDateString('pt-BR')} · <strong>{sc.Tipo}</strong>: {sc.Pontuacao} pts — {sc.Classificacao} ({sc.Enfermeira || 'Equipe'})</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="consolidated-block">
+            <h3>Evoluções Clínicas ({evolutions.length})</h3>
+            {evolutions.slice(0, 30).map(ev => (
+              <div key={ev.EvolucaoId} className="consolidated-evo">
+                <strong>{new Date(ev.DataHora).toLocaleString('pt-BR')} · {ev.EnfermeiraNomeCompleto || ev.Enfermeira || 'Equipe'}{ev.EnfermeiraCoren ? ` (${ev.EnfermeiraCoren})` : ''}</strong>
+                <p>
+                  {[ev.PressaoArterial && `PA ${ev.PressaoArterial}`, ev.Spo2 && `SpO₂ ${ev.Spo2}%`, ev.FrequenciaCardiaca && `FC ${ev.FrequenciaCardiaca}`, ev.Temperatura && `Temp ${ev.Temperatura}°C`, ev.FrequenciaRespiratoria && `FR ${ev.FrequenciaRespiratoria}`, ev.Hgt && `HGT ${ev.Hgt}`].filter(Boolean).join(' · ') || 'Sem vitais'}
+                </p>
+                {ev.Observacoes && <p>{ev.Observacoes}</p>}
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </section>
   )

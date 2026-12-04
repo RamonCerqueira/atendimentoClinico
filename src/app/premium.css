@@ -5418,3 +5418,765 @@ input, select, textarea {
     margin: 0 12px 12px;
   }
 }
+
+/* ==========================================================================
+   Dark Mode Fixes: Página Pública /confirmar/[token] + Prontuário 360° + Offline
+   ========================================================================== */
+.public-confirm-shell {
+  --ink: #1e293b;
+  --muted: #475569;
+  --subtle: #64748b;
+  --line: #e2e8f0;
+  --paper: #f8fafc;
+  --white: #ffffff;
+  color: #1e293b;
+  color-scheme: light;
+}
+.public-btn-calendar {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 10px;
+  border: 1px solid #86efac;
+  background: #ffffff;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .14s ease, background .14s ease;
+}
+.public-btn-calendar:hover {
+  background: #f0fdf4;
+  transform: translateY(-1px);
+}
+.public-btn-contact-wa {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 11px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 6px 16px rgba(22, 163, 74, .22);
+  transition: transform .14s ease, filter .14s ease;
+}
+.public-btn-contact-wa:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.draft-status-chip.offline {
+  background: rgba(217, 119, 6, .14);
+  border-color: rgba(245, 158, 11, .35);
+  color: #b45309;
+}
+:root[data-theme="dark"] .draft-status-chip.offline {
+  background: rgba(245, 158, 11, .16);
+  border-color: rgba(251, 191, 36, .34);
+  color: #fcd34d;
+}
+:root[data-theme="dark"] .record-alert-pill.tone-critical {
+  background: rgba(220, 38, 38, .18);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, .38);
+}
+:root[data-theme="dark"] .record-alert-pill.tone-attention {
+  background: rgba(217, 119, 6, .18);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, .36);
+}
+:root[data-theme="dark"] .record-latest-chip {
+  background: rgba(108, 197, 213, .18);
+  color: #7dd3fc;
+}
+:root[data-theme="dark"] .record-timeline-item.active {
+  background: rgba(224, 66, 140, .14);
+}
+:root[data-theme="dark"] .record-vital-card.tone-normal {
+  background: rgba(34, 197, 94, .10);
+  border-color: rgba(74, 222, 128, .28);
+}
+:root[data-theme="dark"] .record-vital-card.tone-attention {
+  background: rgba(245, 158, 11, .12);
+  border-color: rgba(251, 191, 36, .32);
+}
+:root[data-theme="dark"] .record-vital-card.tone-critical {
+  background: rgba(239, 68, 68, .14);
+  border-color: rgba(248, 113, 113, .36);
+}
+:root[data-theme="dark"] .record-vital-badge.tone-normal {
+  background: rgba(34, 197, 94, .22);
+  color: #86efac;
+}
+:root[data-theme="dark"] .record-vital-badge.tone-attention {
+  background: rgba(245, 158, 11, .22);
+  color: #fcd34d;
+}
+:root[data-theme="dark"] .record-vital-badge.tone-critical {
+  background: rgba(239, 68, 68, .22);
+  color: #fca5a5;
+}
+
+/* ==========================================================================
+   Ondas 3 & 4: Alergias Fixas, Anexos, Escalas Geriátricas, Medicamentos,
+   Checklist Cuidadores, Paginação e PDF Consolidado
+   ========================================================================== */
+.patient-critical-strip {
+  margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.patient-critical-strip svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #dc2626;
+}
+.patient-critical-strip > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+:root[data-theme="dark"] .patient-critical-strip {
+  background: rgba(220, 38, 38, .15);
+  border-color: rgba(248, 113, 113, .36);
+  color: #fecaca;
+}
+:root[data-theme="dark"] .patient-critical-strip svg {
+  color: #f87171;
+}
+
+.attachments-panel,
+.geriatric-scales-panel,
+.clinical-meds-panel {
+  padding: 18px 20px;
+  display: grid;
+  gap: 16px;
+}
+.attachment-upload-form {
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.attachment-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.attachment-file-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.attachment-file-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.attachment-upload-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+.attachment-pdf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--brand-pale);
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 700;
+}
+.attachment-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.attachment-filter-chips button {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.attachment-filter-chips button.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+}
+.attachment-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+.attachment-card {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.attachment-thumb-btn {
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: var(--paper);
+  height: 150px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.attachment-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.attachment-pdf-placeholder {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  gap: 4px;
+  color: var(--brand);
+  font-weight: 700;
+}
+.attachment-cat-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .76);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.attachment-meta {
+  padding: 11px 12px;
+  display: grid;
+  gap: 4px;
+}
+.attachment-meta strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+.attachment-meta small,
+.attachment-meta p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.attachment-lightbox {
+  width: min(92vw, 760px);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--white);
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.attachment-lightbox-body {
+  padding: 16px;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+.attachment-lightbox-body img {
+  max-width: 100%;
+  max-height: 68vh;
+  border-radius: 10px;
+}
+.attachment-lightbox-body iframe {
+  width: 100%;
+  height: 68vh;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.attachment-lightbox-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.geriatric-scale-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.geriatric-scale-card {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  display: grid;
+  gap: 10px;
+  align-content: space-between;
+}
+.geriatric-scale-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.geriatric-scale-head strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+.geriatric-scale-head small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.geriatric-scale-latest strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
+.geriatric-scale-latest small,
+.geriatric-scale-empty {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.risk-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.risk-pill.risk-baixo { background: #dcfce7; color: #15803d; }
+.risk-pill.risk-moderado { background: #fef3c7; color: #b45309; }
+.risk-pill.risk-alto { background: #ffedd5; color: #c2410c; }
+.risk-pill.risk-critico { background: #fee2e2; color: #b91c1c; }
+:root[data-theme="dark"] .risk-pill.risk-baixo { background: rgba(34, 197, 94, .22); color: #86efac; }
+:root[data-theme="dark"] .risk-pill.risk-moderado { background: rgba(245, 158, 11, .22); color: #fcd34d; }
+:root[data-theme="dark"] .risk-pill.risk-alto { background: rgba(249, 115, 22, .22); color: #fdba74; }
+:root[data-theme="dark"] .risk-pill.risk-critico { background: rgba(239, 68, 68, .22); color: #fca5a5; }
+
+.geriatric-scale-form {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+.geriatric-scale-form-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.geriatric-scale-form-head h3 {
+  margin: 4px 0 0;
+  font-size: 16px;
+  color: var(--ink);
+}
+.geriatric-questions-grid {
+  display: grid;
+  gap: 12px;
+}
+.geriatric-question {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 13px;
+  margin: 0;
+}
+.geriatric-question legend {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 0 5px;
+}
+.geriatric-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 6px;
+}
+.geriatric-options button {
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.geriatric-options button.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+}
+.geriatric-preview-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 13px;
+}
+.geriatric-preview-box strong { display: block; color: var(--ink); }
+.geriatric-preview-box span { font-size: 12px; color: var(--muted); }
+.geriatric-history h4,
+.meds-block h4 {
+  margin: 0 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--subtle);
+}
+.geriatric-history-list,
+.meds-list {
+  display: grid;
+  gap: 8px;
+}
+.geriatric-history-item,
+.med-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.geriatric-history-item strong,
+.med-row strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.geriatric-history-item small,
+.geriatric-history-item p,
+.med-row small,
+.med-row p {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.med-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.med-row.status-suspenso {
+  opacity: .68;
+}
+.med-status-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.med-status-badge.status-ativo { background: #dcfce7; color: #15803d; }
+.med-status-badge.status-suspenso { background: #fee2e2; color: #b91c1c; }
+.med-status-badge.status-ajustado { background: #fef3c7; color: #b45309; }
+
+.care-routine-box {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.care-routine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+.care-devices-row small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.care-devices-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.care-devices-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.care-devices-chips button.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+}
+
+.table-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.table-pagination > div {
+  display: flex;
+  gap: 8px;
+}
+.report-duration-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.incident-severity-filter {
+  margin-left: auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.record-consolidated-sheet {
+  display: none;
+}
+@media print {
+  .is-consolidated-print .record-master-detail,
+  .is-consolidated-print .record-context-grid,
+  .is-consolidated-print .vital-trend-panel,
+  .is-consolidated-print .geriatric-scales-panel,
+  .is-consolidated-print .attachments-panel {
+    display: none !important;
+  }
+  .is-consolidated-print .record-consolidated-sheet {
+    display: grid !important;
+    gap: 14px;
+    padding: 8px 0;
+  }
+  .consolidated-block {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px 12px;
+    break-inside: avoid;
+  }
+  .consolidated-block h3 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    text-transform: uppercase;
+  }
+  .consolidated-evo {
+    padding: 6px 0;
+    border-top: 1px solid #e2e8f0;
+    font-size: 12px;
+  }
+  .consolidated-evo:first-of-type {
+    border-top: 0;
+  }
+}
+
+/* ==========================================================================
+   Calendário Operacional — Cabeçalho limpo em 2 faixas sem poluição visual
+   ========================================================================== */
+.calendar-heading.calendar-heading-clean {
+  display: grid !important;
+  gap: 12px !important;
+  padding: 18px 20px 14px !important;
+}
+.calendar-heading-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.calendar-title-group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.calendar-title-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.calendar-title-nav-row h2 {
+  margin: 0 !important;
+  text-transform: none !important;
+  font-size: 20px !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.02em;
+}
+.calendar-navigation.compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.calendar-navigation.compact .icon-button {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+}
+.calendar-navigation.compact .today-button {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 11px !important;
+  font-size: 12px !important;
+  border-radius: 8px !important;
+}
+.calendar-heading-row-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.calendar-heading-clean .calendar-month-summary {
+  margin: 0 !important;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+.calendar-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.calendar-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  transition: border-color .15s ease, background .15s ease;
+}
+.calendar-filter-pill:focus-within,
+.calendar-filter-pill.is-active {
+  border-color: color-mix(in srgb, var(--brand) 52%, var(--line));
+  background: color-mix(in srgb, var(--brand-pale) 45%, var(--white));
+}
+.calendar-filter-pill svg {
+  flex: none;
+  color: var(--brand);
+}
+.calendar-filter-pill select {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 170px;
+  cursor: pointer;
+}
+.calendar-filter-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.calendar-filter-clear:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+:root[data-theme="dark"] .calendar-filter-pill {
+  background: rgba(255, 255, 255, .04);
+}
+:root[data-theme="dark"] .calendar-filter-pill.is-active {
+  background: rgba(224, 66, 140, .14);
+}
+:root[data-theme="dark"] .calendar-filter-pill select option {
+  background: #141c27;
+  color: #eef3f7;
+}
+@media (max-width: 640px) {
+  .calendar-heading-row-top,
+  .calendar-heading-row-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .calendar-filter-pill {
+    flex: 1 1 140px;
+  }
+  .calendar-filter-pill select {
+    width: 100%;
+    max-width: none;
+  }
+}

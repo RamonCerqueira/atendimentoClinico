@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, AlertTriangle, Ban, CalendarDays, Clock3, Download, HeartHandshake, Printer, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Star, UsersRound } from 'lucide-react'
+import { Activity, AlertTriangle, Ban, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, HeartHandshake, Printer, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Star, UsersRound } from 'lucide-react'
 import AuditWorkspace from './audit-workspace'
 import { getEffectiveVisitStatus, getVisitStatusLabel } from '@/lib/visitScheduleRules'
 
 type ReportVisit = {
   VisitaId: number; CodCli: number; EvolucaoId?: number | null; NomePaciente?: string; Idade?: number | null; Regiao?: string | null
-  EnfermeiraCodUsu?: number; Enfermeira?: string; DataHora: string; Status: string; StatusEfetivo?: string; StatusLabel?: string; MotivoStatus?: string | null; Satisfacao?: string | null; EscalaId?: string | null
+  EnfermeiraCodUsu?: number; Enfermeira?: string; DataHora: string; DuracaoMinutos?: number | null; Status: string; StatusEfetivo?: string; StatusLabel?: string; MotivoStatus?: string | null; Satisfacao?: string | null; EscalaId?: string | null
   SatisfacaoMonitoramentoComunicacao?: number | null; SatisfacaoSuporteEnfermagem?: number | null
   SatisfacaoCuidadoresDia?: number | null; SatisfacaoCuidadoresNoite?: number | null
   SatisfacaoMonitoramentoSemana?: number | null; SatisfacaoMonitoramentoFimSemana?: number | null
@@ -19,7 +19,7 @@ type ReportData = {
   aderencia?: { mes: string; enfermeiraId: number; enfermeira: string; escalaId: string; previstas: number; realizadas: number; naoRealizadas?: number; emAberto?: number; percentual: number }[]
   alertasSatisfacao?: { VisitaId: number; CodCli: number; NomePaciente?: string; Enfermeira?: string; DataHora: string; menorNota: number }[]
   resumo: {
-    total: number; realizadas: number; pendentes: number; foraDoHorario?: number; naoRealizadas?: number; naoRealizadasTotal?: number; canceladas?: number; taxaRealizacao?: number | null
+    total: number; realizadas: number; pendentes: number; foraDoHorario?: number; naoRealizadas?: number; naoRealizadasTotal?: number; canceladas?: number; duracaoMediaMinutos?: number | null; taxaRealizacao?: number | null
     comSatisfacao: number; taxaRespostaSatisfacao?: number | null
     tendenciaMensal?: { mes: string; visitas: number; respostas: number; media: number | null }[]
     mediaGeralSatisfacao?: number | null; mediasSatisfacao: Record<string, number | null>; quantidadeAvaliacoes?: Record<string, number>
@@ -60,6 +60,8 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [quarter, setQuarter] = useState(Math.floor(new Date().getMonth() / 3) + 1)
   const [filters, setFilters] = useState({ dataInicio: '', dataFim: '', enfermeira: '', buscaIdoso: '', bairro: '', idadeMin: '', idadeMax: '', regiao: '', status: '' })
+  const [visitsPage, setVisitsPage] = useState(1)
+  const VISITS_PAGE_SIZE = 30
   const periodRange = useMemo(() => {
     const startMonth = period === 'anual' ? 0 : period === 'trimestral' ? (quarter - 1) * 3 : month - 1
     const monthCount = period === 'anual' ? 12 : period === 'trimestral' ? 3 : 1
@@ -93,6 +95,7 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
         if (!response.ok) throw new Error(result.mensagem || 'Não foi possível carregar o relatório.')
         if (!live) return
         setData(result)
+        setVisitsPage(1)
         setUpdatedAt(new Date())
         setError('')
       } catch (caught) {
@@ -113,7 +116,7 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
   const feedbacks = data.visitas.filter(visit => [...ratings, ...legacyRatings].some(([field]) => Number(visit[field]) > 0) || String(visit.Satisfacao || '').trim())
   const periodLabel = period === 'anual' ? String(year) : period === 'trimestral' ? `${quarter}º trimestre de ${year}` : `${new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(new Date(year, month - 1, 1))} de ${year}`
   const exportVisitsCsv = () => {
-    const headers = ['Data', 'Horário', 'Idoso', 'Código', 'Idade', 'Região', 'Escala', 'Enfermeira', 'Status', 'Motivo', 'Comentário']
+    const headers = ['Data', 'Horário', 'Idoso', 'Código', 'Idade', 'Região', 'Escala', 'Enfermeira', 'Status', 'Duração (min)', 'Motivo', 'Comentário']
     const lines = data.visitas.map(visit => [
       new Date(visit.DataHora).toLocaleDateString('pt-BR'),
       new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
@@ -124,6 +127,7 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
       visit.EscalaId || '',
       visit.Enfermeira || '',
       visit.StatusLabel || getVisitStatusLabel(visit.Status, visit.DataHora),
+      visit.DuracaoMinutos ?? '',
       visit.MotivoStatus || '',
       visit.Satisfacao || '',
     ])
@@ -135,6 +139,20 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
+  const exportAdherenceCsv = () => {
+    const rows = data.aderencia || []
+    const headers = ['Mês', 'Enfermeira', 'Escala', 'Previstas', 'Realizadas', 'Não realizadas / Atraso', 'Aderência (%)']
+    const lines = rows.map(item => [item.mes, item.enfermeira, item.escalaId, item.previstas, item.realizadas, item.naoRealizadas || 0, `${item.percentual}%`])
+    const csv = [headers, ...lines].map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `aderencia-visitas-${filters.dataInicio || 'geral'}.csv`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  const totalVisitPages = Math.max(1, Math.ceil(data.visitas.length / VISITS_PAGE_SIZE))
+  const pagedVisits = data.visitas.slice((visitsPage - 1) * VISITS_PAGE_SIZE, visitsPage * VISITS_PAGE_SIZE)
   const exportSatisfaction = () => {
     const headers = ['Data', 'Horário', 'Idoso', 'Idade', 'Região', 'Escala', 'Enfermeira', 'Status da visita', ...ratings.map(([, label]) => label), ...legacyRatings.map(([, label]) => `Anterior · ${label}`), 'Comentário do contratante']
     const lines = feedbacks.map(visit => [
@@ -194,18 +212,18 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
 
       <div className="report-stats cols-5">
         <article className="report-stat"><span className="report-stat-icon lavender"><CalendarDays size={18} /></span><div><small>ATENDIMENTOS</small><strong>{data.resumo.total}</strong></div></article>
-        <article className="report-stat"><span className="report-stat-icon mint"><HeartHandshake size={18} /></span><div><small>REALIZADOS</small><strong>{data.resumo.realizadas}{data.resumo.taxaRealizacao !== null && data.resumo.taxaRealizacao !== undefined && <small className="score-scale"> ({data.resumo.taxaRealizacao}%)</small>}</strong></div></article>
+        <article className="report-stat"><span className="report-stat-icon mint"><HeartHandshake size={18} /></span><div><small>REALIZADOS</small><strong>{data.resumo.realizadas}{data.resumo.taxaRealizacao !== null && data.resumo.taxaRealizacao !== undefined && <small className="score-scale"> ({data.resumo.taxaRealizacao}%)</small>}</strong>{data.resumo.duracaoMediaMinutos ? <span className="report-stat-sub">Duração média: {data.resumo.duracaoMediaMinutos} min</span> : null}</div></article>
         <article className="report-stat"><span className="report-stat-icon peach"><Clock3 size={18} /></span><div><small>NO PRAZO</small><strong>{data.resumo.pendentes}</strong></div></article>
         <article className={`report-stat ${(data.resumo.naoRealizadasTotal || 0) > 0 ? 'is-alert' : ''}`}><span className="report-stat-icon danger"><AlertTriangle size={18} /></span><div><small>NÃO REALIZ. / ATRASO</small><strong>{data.resumo.naoRealizadasTotal || 0}</strong>{(data.resumo.naoRealizadasTotal || 0) > 0 && <span className="report-stat-sub">{data.resumo.naoRealizadas || 0} não real. · {data.resumo.foraDoHorario || 0} venc.</span>}</div></article>
         <article className="report-stat"><span className="report-stat-icon rose"><Ban size={18} /></span><div><small>CANCELADOS</small><strong>{data.resumo.canceladas || 0}</strong></div></article>
       </div>
     </>}
 
-    {section === 'aderencia' && <section className="panel report-table-panel adherence-panel"><div className="report-section-heading"><div><h2>Aderência das visitas por enfermeira e escala</h2><p>Realizadas sobre visitas previstas no recorte aplicado (inclui não realizadas e fora do horário; canceladas ficam fora).</p></div><span className="report-count"><Activity size={14} />{data.aderencia?.length || 0} grupos mensais</span></div><div className="report-table-scroll"><table className="report-table"><thead><tr><th>Mês</th><th>Enfermeira</th><th>Escala</th><th>Previstas</th><th>Realizadas</th><th>Não realiz. / Atraso</th><th>Aderência</th></tr></thead><tbody>{(data.aderencia || []).map((item, index) => <tr key={`${item.mes}-${item.enfermeiraId}-${item.escalaId}-${index}`}><td>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${item.mes}-01T12:00:00`))}</td><td>{item.enfermeira}</td><td>{item.escalaId === 'Sem escala identificada' ? 'Sem escala identificada' : `#${item.escalaId}`}</td><td>{item.previstas}</td><td>{item.realizadas}</td><td><span className={(item.naoRealizadas || 0) > 0 ? 'adherence-missed' : ''}>{item.naoRealizadas || 0}</span></td><td><strong className="adherence-rate">{item.percentual}%</strong></td></tr>)}{!loading && !(data.aderencia || []).length && <tr><td colSpan={7} className="report-no-results">Não há visitas previstas no recorte selecionado.</td></tr>}</tbody></table></div></section>}
+    {section === 'aderencia' && <section className="panel report-table-panel adherence-panel"><div className="report-section-heading"><div><h2>Aderência das visitas por enfermeira e escala</h2><p>Realizadas sobre visitas previstas no recorte aplicado (inclui não realizadas e fora do horário; canceladas ficam fora).</p></div><div className="flex items-center gap-2"><span className="report-count"><Activity size={14} />{data.aderencia?.length || 0} grupos mensais</span><button type="button" className="secondary small" onClick={exportAdherenceCsv} disabled={!(data.aderencia || []).length}><Download size={14} />Exportar CSV</button></div></div><div className="report-table-scroll"><table className="report-table"><thead><tr><th>Mês</th><th>Enfermeira</th><th>Escala</th><th>Previstas</th><th>Realizadas</th><th>Não realiz. / Atraso</th><th>Aderência</th></tr></thead><tbody>{(data.aderencia || []).map((item, index) => <tr key={`${item.mes}-${item.enfermeiraId}-${item.escalaId}-${index}`}><td>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${item.mes}-01T12:00:00`))}</td><td>{item.enfermeira}</td><td>{item.escalaId === 'Sem escala identificada' ? 'Sem escala identificada' : `#${item.escalaId}`}</td><td>{item.previstas}</td><td>{item.realizadas}</td><td><span className={(item.naoRealizadas || 0) > 0 ? 'adherence-missed' : ''}>{item.naoRealizadas || 0}</span></td><td><strong className="adherence-rate">{item.percentual}%</strong></td></tr>)}{!loading && !(data.aderencia || []).length && <tr><td colSpan={7} className="report-no-results">Não há visitas previstas no recorte selecionado.</td></tr>}</tbody></table></div></section>}
 
     {section === 'atendimentos' && <section className="panel report-table-panel"><div className="report-section-heading"><div><h2>Visitas encontradas</h2><p>{data.visitas.length} registros com os filtros selecionados.</p></div><span className="report-count"><UsersRound size={15} />{data.visitas.length}</span></div>
-      <div className="report-table-scroll"><table className="report-table"><thead><tr><th>Data</th><th>Idoso</th><th>Idade</th><th>Região</th><th>Escala</th><th>Enfermeira</th><th>Status</th><th>Satisfação</th></tr></thead><tbody>
-        {data.visitas.map(visit => {
+      <div className="report-table-scroll"><table className="report-table"><thead><tr><th>Data</th><th>Idoso</th><th>Idade</th><th>Região</th><th>Escala</th><th>Enfermeira</th><th>Status / Duração</th><th>Satisfação</th></tr></thead><tbody>
+        {pagedVisits.map(visit => {
           const scores = ratings.map(([field]) => visit[field]).filter((score): score is number => typeof score === 'number' && Number.isFinite(score) && score >= 1 && score <= 5)
           const previousScores = legacyRatings.map(([field]) => visit[field]).filter((score): score is number => typeof score === 'number' && Number.isFinite(score) && score >= 1 && score <= 5)
           const usingLegacy = scores.length === 0 && previousScores.length > 0
@@ -213,10 +231,19 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
           const avg = shownScores.length ? (shownScores.reduce((sum, value) => sum + Number(value), 0) / shownScores.length).toFixed(1) : null
           const effectiveStatus = (visit.StatusEfetivo || getEffectiveVisitStatus(visit.Status, visit.DataHora)).toLowerCase()
           const effectiveLabel = visit.StatusLabel || getVisitStatusLabel(visit.Status, visit.DataHora)
-          return <tr key={visit.VisitaId}><td><strong>{new Date(visit.DataHora).toLocaleDateString('pt-BR')}</strong><small>{new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td><td>{onOpenMedicalRecord ? <button type="button" className="report-patient-link" onClick={() => onOpenMedicalRecord(visit.CodCli, visit.EvolucaoId ?? null)} title="Abrir prontuário clínico"><strong>{visit.NomePaciente || `Idoso #${visit.CodCli}`}</strong><small>#{visit.CodCli} · Ver prontuário</small></button> : <><strong>{visit.NomePaciente || `Idoso #${visit.CodCli}`}</strong><small>#{visit.CodCli}</small></>}</td><td>{visit.Idade ?? '—'}</td><td>{visit.Regiao || '—'}</td><td>{visit.EscalaId ? `#${visit.EscalaId}` : '—'}</td><td>{visit.Enfermeira || `Profissional #${visit.EnfermeiraCodUsu || ''}`}</td><td><span className={`report-status ${effectiveStatus}`}>{effectiveLabel}</span>{visit.MotivoStatus && <small className="report-status-motivo" title={visit.MotivoStatus}>{visit.MotivoStatus}</small>}</td><td><div className="report-rating">{avg ? <><Star size={14} fill="currentColor" />{avg} / 5</> : 'Pendente'}</div>{usingLegacy && <small>Formulário anterior</small>}{visit.Satisfacao && <small className="satisfaction-comment" title={visit.Satisfacao}>{visit.Satisfacao}</small>}</td></tr>
+          return <tr key={visit.VisitaId}><td><strong>{new Date(visit.DataHora).toLocaleDateString('pt-BR')}</strong><small>{new Date(visit.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td><td>{onOpenMedicalRecord ? <button type="button" className="report-patient-link" onClick={() => onOpenMedicalRecord(visit.CodCli, visit.EvolucaoId ?? null)} title="Abrir prontuário clínico"><strong>{visit.NomePaciente || `Idoso #${visit.CodCli}`}</strong><small>#{visit.CodCli} · Ver prontuário</small></button> : <><strong>{visit.NomePaciente || `Idoso #${visit.CodCli}`}</strong><small>#{visit.CodCli}</small></>}</td><td>{visit.Idade ?? '—'}</td><td>{visit.Regiao || '—'}</td><td>{visit.EscalaId ? `#${visit.EscalaId}` : '—'}</td><td>{visit.Enfermeira || `Profissional #${visit.EnfermeiraCodUsu || ''}`}</td><td><span className={`report-status ${effectiveStatus}`}>{effectiveLabel}</span>{visit.DuracaoMinutos ? <small className="report-duration-chip"><Clock3 size={11} /> {visit.DuracaoMinutos} min</small> : null}{visit.MotivoStatus && <small className="report-status-motivo" title={visit.MotivoStatus}>{visit.MotivoStatus}</small>}</td><td><div className="report-rating">{avg ? <><Star size={14} fill="currentColor" />{avg} / 5</> : 'Pendente'}</div>{usingLegacy && <small>Formulário anterior</small>}{visit.Satisfacao && <small className="satisfaction-comment" title={visit.Satisfacao}>{visit.Satisfacao}</small>}</td></tr>
         })}
         {!loading && data.visitas.length === 0 && <tr><td colSpan={8} className="report-no-results">Nenhum atendimento encontrado para esses filtros.</td></tr>}
       </tbody></table></div>
+      {totalVisitPages > 1 && (
+        <div className="table-pagination">
+          <span>Página {visitsPage} de {totalVisitPages} · {data.visitas.length} visitas</span>
+          <div>
+            <button type="button" className="secondary small" disabled={visitsPage <= 1} onClick={() => setVisitsPage(p => Math.max(1, p - 1))}><ChevronLeft size={14} />Anterior</button>
+            <button type="button" className="secondary small" disabled={visitsPage >= totalVisitPages} onClick={() => setVisitsPage(p => Math.min(totalVisitPages, p + 1))}>Próxima<ChevronRight size={14} /></button>
+          </div>
+        </div>
+      )}
     </section>}
 
     {section === 'satisfacao' && <>

@@ -13,7 +13,7 @@ if (!tool || !['next', 'prisma'].includes(tool)) {
   throw new Error('Uso: node scripts/run.mjs <next|prisma> [argumentos]')
 }
 
-loadEnvConfig(appRoot, tool === 'next' && args[0] === 'dev' ? 'development' : 'production')
+loadEnvConfig(appRoot, tool === 'next' && args[0] === 'dev')
 
 const childEnv = { ...process.env }
 if (tool === 'next') {

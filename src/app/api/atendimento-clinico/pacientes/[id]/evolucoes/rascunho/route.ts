@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
+import { hasPrivilegedAccess, requireActiveClinicalAccess } from '@/lib/profileAccess'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
   try {
     await ensureAtendimentoClinicoTables()
@@ -77,50 +77,68 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       somenteLeitura: ownerId !== null && ownerId !== userId,
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
   } catch (error) {
-    console.error('Falha ao carregar rascunho clínico')
+    console.error('Falha ao carregar rascunho clínico', error)
     return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível recuperar o rascunho clínico' }, { status: 500 })
   }
 }
 
 export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
   try {
     await ensureAtendimentoClinicoTables()
     const codCli = Number(params.id)
     const userId = Number(request.headers.get('x-user-id'))
-    const body = await request.json()
+    let body: Record<string, any>
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ sucesso: false, mensagem: 'Requisição inválida.' }, { status: 400 })
+    }
     const visitId = Number(body.visitaId)
     const validVisitId = Number.isInteger(visitId) && visitId > 0 ? visitId : null
     if (!Number.isInteger(codCli) || codCli < 1 || !Number.isInteger(userId)) return NextResponse.json({ sucesso: false, mensagem: 'Paciente ou profissional inválido' }, { status: 400 })
     const patient = await prisma.$queryRaw<Array<{ CodCli: number }>>`SELECT TOP 1 CodCli FROM CLIENTEs WHERE CodCli=${codCli}`
     if (!patient.length) return NextResponse.json({ sucesso: false, mensagem: 'Paciente não encontrado' }, { status: 404 })
     if (validVisitId) {
-      const visits = await prisma.$queryRaw<Array<{ VisitaId: number; EnfermeiraCodUsu: number }>>`SELECT TOP 1 VisitaId, EnfermeiraCodUsu FROM AtendimentoClinicoVisita WHERE VisitaId=${validVisitId} AND CodCli=${codCli}`
-      if (!visits.length || (!hasPrivilegedAccess(request) && Number(visits[0].EnfermeiraCodUsu) !== userId)) return NextResponse.json({ sucesso: false, mensagem: 'A visita não pertence a este profissional e paciente' }, { status: 403 })
+      const visits = await prisma.$queryRaw<Array<{ VisitaId: number; EnfermeiraCodUsu: number }>>`
+        SELECT TOP 1 VisitaId, EnfermeiraCodUsu FROM AtendimentoClinicoVisita WHERE VisitaId=${validVisitId} AND CodCli=${codCli} AND ExcluidoEm IS NULL
+      `
+      if (!visits.length || (!hasPrivilegedAccess(request) && Number(visits[0].EnfermeiraCodUsu) !== userId)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'A visita não pertence a este profissional e paciente' }, { status: 403 })
+      }
     }
     const dados = JSON.stringify(body.dados ?? body.form ?? null)
     if (!dados || dados.length > 40000) return NextResponse.json({ sucesso: false, mensagem: 'O rascunho está vazio ou excede o limite permitido' }, { status: 400 })
-    const existing = validVisitId
-      ? await prisma.$queryRaw<Array<{ RascunhoId: number }>>`SELECT TOP 1 RascunhoId FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId=${validVisitId}`
-      : await prisma.$queryRaw<Array<{ RascunhoId: number }>>`SELECT TOP 1 RascunhoId FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
-    if (existing.length) {
-      await prisma.$executeRaw`UPDATE AtendimentoClinicoRascunho SET Dados=${dados}, AtualizadoEm=SYSUTCDATETIME() WHERE RascunhoId=${existing[0].RascunhoId}`
-    } else {
-      await prisma.$executeRaw`INSERT INTO AtendimentoClinicoRascunho (CodCli, EnfermeiraCodUsu, VisitaId, Dados) VALUES (${codCli}, ${userId}, ${validVisitId}, ${dados})`
-    }
-    if (validVisitId) {
-      await prisma.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
-    }
+    // Upsert atômico sob lock para evitar erro 500 de chave duplicada em auto-saves simultâneos
+    await prisma.$transaction(async tx => {
+      const existing = validVisitId
+        ? await tx.$queryRaw<Array<{ RascunhoId: number }>>`
+            SELECT TOP 1 RascunhoId FROM AtendimentoClinicoRascunho WITH (UPDLOCK, HOLDLOCK)
+            WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId=${validVisitId}
+          `
+        : await tx.$queryRaw<Array<{ RascunhoId: number }>>`
+            SELECT TOP 1 RascunhoId FROM AtendimentoClinicoRascunho WITH (UPDLOCK, HOLDLOCK)
+            WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL
+          `
+      if (existing.length) {
+        await tx.$executeRaw`UPDATE AtendimentoClinicoRascunho SET Dados=${dados}, AtualizadoEm=SYSUTCDATETIME() WHERE RascunhoId=${existing[0]!.RascunhoId}`
+      } else {
+        await tx.$executeRaw`INSERT INTO AtendimentoClinicoRascunho (CodCli, EnfermeiraCodUsu, VisitaId, Dados) VALUES (${codCli}, ${userId}, ${validVisitId}, ${dados})`
+      }
+      if (validVisitId) {
+        await tx.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
+      }
+    }, { isolationLevel: 'Serializable' })
     return NextResponse.json({ sucesso: true, salvoEm: new Date().toISOString() }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
   } catch (error) {
-    console.error('Falha ao persistir rascunho clínico')
+    console.error('Falha ao persistir rascunho clínico', error)
     return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível salvar o rascunho clínico' }, { status: 500 })
   }
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
   try {
     await ensureAtendimentoClinicoTables()

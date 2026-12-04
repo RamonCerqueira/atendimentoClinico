@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@/generated/client'
 import { isOtavio } from '@/lib/auth'
+import { invalidateClinicalAccessCache } from '@/lib/activeAccessCache'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { hasPrivilegedAccess, isOtavioRequest, requireClinicalAccess } from '@/lib/profileAccess'
@@ -40,11 +41,11 @@ export async function GET(request: NextRequest) {
     const usuariosRaw = await prisma.$queryRaw<Array<{
       CodUsu: number; Usuario: string | null; EMail: string | null; Perfil: string | null
       Op106: string | null; AtendimentoClinico: boolean | null; AtendimentoClinicoExcluir: boolean | null
-      TemSenha: number; CodCliVinculado: number | null
+      TemSenha: number; CodCliVinculado: number | null; NomeCompleto: string | null; Coren: string | null; CategoriaProfissional: string | null
     }>>`
       SELECT s.CodUsu, s.Usuario, s.EMail, s.Perfil, s.Op106, s.AtendimentoClinico, s.AtendimentoClinicoExcluir,
         CASE WHEN LEN(LTRIM(RTRIM(ISNULL(s.Senha, '')))) > 0 THEN 1 ELSE 0 END AS TemSenha,
-        v.CodCli AS CodCliVinculado
+        v.CodCli AS CodCliVinculado, v.NomeCompleto, v.Coren, v.CategoriaProfissional
       FROM dbo.Senha s
       LEFT JOIN AtendimentoClinicoAcessoVinculo v ON v.CodUsu = s.CodUsu
       ORDER BY CASE WHEN (UPPER(LTRIM(RTRIM(ISNULL(s.Op106, '')))) = 'X' OR s.AtendimentoClinico = 1) THEN 0 ELSE 1 END,
@@ -72,6 +73,7 @@ export async function GET(request: NextRequest) {
       Telefone: string | null; Bairro: string | null; CodSeg: number | null; Segmento: string | null
       CodUsu: number | null; Usuario: string | null; EmailAcesso: string | null; Perfil: string | null
       Op106: string | null; AtendimentoClinico: boolean | null; AtendimentoClinicoExcluir: boolean | null; TemSenha: number | null
+      NomeCompleto: string | null; Coren: string | null; CategoriaProfissional: string | null
     }>>(Prisma.sql`
       SELECT TOP 60
         c.CodCli,
@@ -89,12 +91,16 @@ export async function GET(request: NextRequest) {
         u.Op106,
         u.AtendimentoClinico,
         u.AtendimentoClinicoExcluir,
-        u.TemSenha
+        u.TemSenha,
+        u.NomeCompleto,
+        u.Coren,
+        u.CategoriaProfissional
       FROM CLIENTEs c
       LEFT JOIN Segmento seg ON seg.CodSeg = c.CodSeg
       OUTER APPLY (
         SELECT TOP 1 s.CodUsu, s.Usuario, s.EMail, s.Perfil, s.Op106, s.AtendimentoClinico, s.AtendimentoClinicoExcluir,
-          CASE WHEN LEN(LTRIM(RTRIM(ISNULL(s.Senha, '')))) > 0 THEN 1 ELSE 0 END AS TemSenha
+          CASE WHEN LEN(LTRIM(RTRIM(ISNULL(s.Senha, '')))) > 0 THEN 1 ELSE 0 END AS TemSenha,
+          v.NomeCompleto, v.Coren, v.CategoriaProfissional
         FROM dbo.Senha s
         LEFT JOIN AtendimentoClinicoAcessoVinculo v ON v.CodUsu = s.CodUsu
         WHERE v.CodCli = c.CodCli
@@ -132,6 +138,9 @@ export async function GET(request: NextRequest) {
         isOtavio: master,
         temSenha: Number(u.TemSenha) === 1,
         codCli: u.CodCliVinculado ? Number(u.CodCliVinculado) : null,
+        nomeCompleto: clean(u.NomeCompleto, 120) || null,
+        coren: clean(u.Coren, 40) || null,
+        categoriaProfissional: clean(u.CategoriaProfissional, 60) || null,
       }
     })
 
@@ -157,6 +166,9 @@ export async function GET(request: NextRequest) {
         podeExcluir: master || p.AtendimentoClinicoExcluir === true,
         isOtavio: master,
         temSenha: Number(p.TemSenha) === 1,
+        nomeCompleto: clean(p.NomeCompleto, 120) || clean(p.Nome, 120) || null,
+        coren: clean(p.Coren, 40) || null,
+        categoriaProfissional: clean(p.CategoriaProfissional, 60) || null,
       }
     })
 
@@ -199,6 +211,10 @@ export async function POST(request: NextRequest) {
     const podeExcluirInput = hasDeleteChange ? Boolean(body.podeExcluir) : false
     const rawPassword = clean(body.senha || '', 10)
     const hasPasswordChange = rawPassword.length > 0
+    const hasProfileMetaChange = body.nomeCompleto !== undefined || body.coren !== undefined || body.categoriaProfissional !== undefined
+    const nomeCompletoInput = body.nomeCompleto !== undefined ? (clean(body.nomeCompleto, 120) || null) : undefined
+    const corenInput = body.coren !== undefined ? (clean(body.coren, 40).toUpperCase() || null) : undefined
+    const categoriaInput = body.categoriaProfissional !== undefined ? (clean(body.categoriaProfissional, 60) || null) : undefined
 
     if (hasDeleteChange && !actorIsOtavio) {
       return NextResponse.json({ sucesso: false, mensagem: 'Apenas Otávio pode liberar ou revogar a permissão de exclusão de registros.' }, { status: 403 })
@@ -248,12 +264,20 @@ export async function POST(request: NextRequest) {
           `
         }
 
-        if (codCliInput !== null && Number.isInteger(codCliInput) && codCliInput > 0) {
+        if ((codCliInput !== null && Number.isInteger(codCliInput) && codCliInput > 0) || hasProfileMetaChange) {
+          const safeCodCli = codCliInput !== null && Number.isInteger(codCliInput) && codCliInput > 0 ? codCliInput : 0
           await tx.$executeRaw`
             IF EXISTS (SELECT 1 FROM AtendimentoClinicoAcessoVinculo WHERE CodUsu = ${codUsuInput})
-              UPDATE AtendimentoClinicoAcessoVinculo SET CodCli = ${codCliInput}, AtualizadoEm = SYSUTCDATETIME() WHERE CodUsu = ${codUsuInput}
+              UPDATE AtendimentoClinicoAcessoVinculo
+              SET CodCli = CASE WHEN ${safeCodCli} > 0 THEN ${safeCodCli} ELSE CodCli END,
+                  NomeCompleto = CASE WHEN ${nomeCompletoInput !== undefined ? 1 : 0} = 1 THEN ${nomeCompletoInput ?? null} ELSE NomeCompleto END,
+                  Coren = CASE WHEN ${corenInput !== undefined ? 1 : 0} = 1 THEN ${corenInput ?? null} ELSE Coren END,
+                  CategoriaProfissional = CASE WHEN ${categoriaInput !== undefined ? 1 : 0} = 1 THEN ${categoriaInput ?? null} ELSE CategoriaProfissional END,
+                  AtualizadoEm = SYSUTCDATETIME()
+              WHERE CodUsu = ${codUsuInput}
             ELSE
-              INSERT INTO AtendimentoClinicoAcessoVinculo (CodUsu, CodCli) VALUES (${codUsuInput}, ${codCliInput})
+              INSERT INTO AtendimentoClinicoAcessoVinculo (CodUsu, CodCli, NomeCompleto, Coren, CategoriaProfissional)
+              VALUES (${codUsuInput}, ${safeCodCli}, ${nomeCompletoInput ?? null}, ${corenInput ?? null}, ${categoriaInput ?? null})
           `
         }
 
@@ -268,6 +292,7 @@ export async function POST(request: NextRequest) {
           VALUES (${actorId}, ${finalHabilitada ? 'ACESSO_HABILITADO' : 'ACESSO_REVOGADO'}, N'ACESSO', ${String(codUsuInput)}, ${codCliInput}, ${detalhes})
         `
       })
+      invalidateClinicalAccessCache(codUsuInput)
 
       return NextResponse.json({
         sucesso: true,
@@ -331,8 +356,8 @@ export async function POST(request: NextRequest) {
         VALUES (${nextCodUsu}, ${usuario}, ${rawPassword}, ${email}, '6', ${opValue}, ${bitValue}, ${deleteBitValue}, GETDATE())
       `
       await tx.$executeRaw`
-        INSERT INTO AtendimentoClinicoAcessoVinculo (CodUsu, CodCli)
-        VALUES (${nextCodUsu}, ${codCliInput})
+        INSERT INTO AtendimentoClinicoAcessoVinculo (CodUsu, CodCli, NomeCompleto, Coren, CategoriaProfissional)
+        VALUES (${nextCodUsu}, ${codCliInput}, ${nomeCompletoInput ?? null}, ${corenInput ?? null}, ${categoriaInput ?? null})
       `
       await tx.$executeRaw`
         INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)

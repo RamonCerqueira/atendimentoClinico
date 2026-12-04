@@ -78,6 +78,9 @@ export default function VisitCalendar({
   filterValue,
   filterOptions,
   onFilterChange,
+  nurseFilterOptions = [],
+  nurseFilterValue = '',
+  onNurseFilterChange,
   loading,
   loadError,
   onRetry,
@@ -106,6 +109,9 @@ export default function VisitCalendar({
   filterValue: string
   filterOptions: string[]
   onFilterChange: (value: string) => void
+  nurseFilterOptions?: Array<{ id: number; nome: string }>
+  nurseFilterValue?: string
+  onNurseFilterChange?: (value: string) => void
   loading: boolean
   loadError: string
   onRetry: () => void
@@ -282,20 +288,20 @@ export default function VisitCalendar({
 
   return (
     <section className="panel calendar-panel" aria-label="Calendário de visitas">
-      <div className="calendar-heading">
-        <div>
-          <span className="eyebrow">CALENDÁRIO OPERACIONAL</span>
-          <h2>{headingTitle}</h2>
-          <div className="calendar-month-summary">
-            <span><strong>{periodNonCancelled.length}</strong> {periodNoun}</span>
-            <span><i className="calendar-dot confirmed" />{periodConfirmed} confirmadas</span>
-            <span><i className="calendar-dot pending" />{periodPending} pendentes</span>
-            {periodOverdueOrMissed > 0 && <span className="summary-overdue"><i className="calendar-dot overdue" />{periodOverdueOrMissed} fora do horário / não realizadas</span>}
-            <span><i className="calendar-dot completed" />{periodCompleted} realizadas</span>
+      <div className="calendar-heading calendar-heading-clean">
+        <div className="calendar-heading-row-top">
+          <div className="calendar-title-group">
+            <span className="eyebrow">CALENDÁRIO OPERACIONAL</span>
+            <div className="calendar-title-nav-row">
+              <h2>{headingTitle.charAt(0).toUpperCase() + headingTitle.slice(1)}</h2>
+              <div className="calendar-navigation compact">
+                <button type="button" className="icon-button" onClick={() => navigatePeriod(-1)} aria-label="Período anterior"><ChevronLeft size={16} /></button>
+                <button type="button" className="secondary today-button" onClick={() => onSelectDate(today)}>Hoje</button>
+                <button type="button" className="icon-button" onClick={() => navigatePeriod(1)} aria-label="Próximo período"><ChevronRight size={16} /></button>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div className="calendar-heading-tools">
           <div className="calendar-view-switcher" role="tablist" aria-label="Modo de visualização da agenda">
             {([
               ['month', 'Mês', CalendarDays],
@@ -315,23 +321,51 @@ export default function VisitCalendar({
               </button>
             ))}
           </div>
+        </div>
 
-          {!loading && !loadError && filterOptions.length > 1 && (
-            <label className="calendar-neighborhood-filter">
-              <MapPin size={15} aria-hidden="true" />
-              <span>Bairro</span>
-              <select value={filterValue} onChange={event => onFilterChange(event.target.value)} aria-label="Filtrar visitas do calendário por bairro">
-                <option value="">Todos os bairros</option>
-                {filterOptions.map(name => <option value={name} key={name}>{name}</option>)}
-              </select>
-            </label>
-          )}
-
-          <div className="calendar-navigation">
-            <button type="button" className="icon-button" onClick={() => navigatePeriod(-1)} aria-label="Período anterior"><ChevronLeft size={18} /></button>
-            <button type="button" className="secondary today-button" onClick={() => onSelectDate(today)}>Hoje</button>
-            <button type="button" className="icon-button" onClick={() => navigatePeriod(1)} aria-label="Próximo período"><ChevronRight size={18} /></button>
+        <div className="calendar-heading-row-bar">
+          <div className="calendar-month-summary">
+            <span><strong>{periodNonCancelled.length}</strong> {periodNoun}</span>
+            <span><i className="calendar-dot confirmed" />{periodConfirmed} confirmadas</span>
+            <span><i className="calendar-dot pending" />{periodPending} pendentes</span>
+            {periodOverdueOrMissed > 0 && <span className="summary-overdue"><i className="calendar-dot overdue" />{periodOverdueOrMissed} fora do horário / não realizadas</span>}
+            <span><i className="calendar-dot completed" />{periodCompleted} realizadas</span>
           </div>
+
+          {!loading && !loadError && ((isAdmin && nurseFilterOptions.length > 0 && onNurseFilterChange) || filterOptions.length > 1) && (
+            <div className="calendar-filter-bar">
+              {isAdmin && nurseFilterOptions.length > 0 && onNurseFilterChange && (
+                <label className={`calendar-filter-pill ${nurseFilterValue ? 'is-active' : ''}`}>
+                  <UserRound size={13} aria-hidden="true" />
+                  <select value={nurseFilterValue} onChange={event => onNurseFilterChange(event.target.value)} aria-label="Filtrar visitas do calendário por enfermeira">
+                    <option value="">Todas enfermeiras</option>
+                    {nurseFilterOptions.map(nurse => <option value={String(nurse.id)} key={nurse.id}>{nurse.nome}</option>)}
+                  </select>
+                </label>
+              )}
+
+              {filterOptions.length > 1 && (
+                <label className={`calendar-filter-pill ${filterValue ? 'is-active' : ''}`}>
+                  <MapPin size={13} aria-hidden="true" />
+                  <select value={filterValue} onChange={event => onFilterChange(event.target.value)} aria-label="Filtrar visitas do calendário por bairro">
+                    <option value="">Todos os bairros</option>
+                    {filterOptions.map(name => <option value={name} key={name}>{name}</option>)}
+                  </select>
+                </label>
+              )}
+
+              {(nurseFilterValue || filterValue) && (
+                <button
+                  type="button"
+                  className="calendar-filter-clear"
+                  onClick={() => { onNurseFilterChange?.(''); onFilterChange('') }}
+                  title="Limpar filtros do calendário"
+                >
+                  <X size={13} />Limpar
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

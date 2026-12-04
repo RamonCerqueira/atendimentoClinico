@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { AlertTriangle, CalendarDays, CheckCircle2, Clock3, HeartHandshake, PhoneCall, Stethoscope, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarDays, CalendarPlus, CheckCircle2, Clock3, HeartHandshake, PhoneCall, Stethoscope, XCircle } from 'lucide-react'
+import WhatsAppIcon from '@/app/whatsapp-icon'
 
 type PublicVisit = {
   paciente: string
@@ -27,6 +28,39 @@ const rejectReasons = [
   'Paciente indisponível no momento',
   'Outro motivo',
 ]
+
+const CENTRAL_WHATSAPP = String(process.env.NEXT_PUBLIC_CUIDA_AMOR_WHATSAPP || '').replace(/\D/g, '')
+
+function formatIcsUtc(date: Date) {
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+}
+
+function downloadVisitCalendarIcs(visit: PublicVisit) {
+  const start = new Date(visit.dataHora)
+  if (Number.isNaN(start.getTime())) return
+  const end = new Date(start.getTime() + 60 * 60 * 1000)
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Cuida e Amor//Atendimento Clinico//PT-BR',
+    'BEGIN:VEVENT',
+    `DTSTART:${formatIcsUtc(start)}`,
+    `DTEND:${formatIcsUtc(end)}`,
+    `SUMMARY:Visita clínica Cuida e Amor — ${visit.paciente}`,
+    `DESCRIPTION:Visita de enfermagem com ${visit.enfermeira} para ${visit.paciente}.`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ]
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `visita-cuida-e-amor-${start.toISOString().slice(0, 10)}.ics`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 export default function ConfirmVisitPublicPage() {
   const params = useParams<{ token: string }>()
@@ -85,6 +119,13 @@ export default function ConfirmVisitPublicPage() {
   }
 
   const visitDate = visit ? new Date(visit.dataHora) : null
+  const centralWhatsAppUrl = CENTRAL_WHATSAPP
+    ? `https://wa.me/${CENTRAL_WHATSAPP}?text=${encodeURIComponent(
+      visit
+        ? `Olá, equipe Cuida e Amor! Gostaria de falar sobre a visita clínica de ${visit.paciente} (${visitDate?.toLocaleDateString('pt-BR')} às ${visitDate?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}).`
+        : 'Olá, equipe Cuida e Amor! Preciso de ajuda com um agendamento de visita clínica.',
+    )}`
+    : ''
 
   return (
     <main className="public-confirm-shell">
@@ -110,6 +151,11 @@ export default function ConfirmVisitPublicPage() {
             <h2>Link indisponível</h2>
             <p>{error}</p>
             <small>Em caso de dúvida, entre em contato com a equipe da Cuida e Amor.</small>
+            {centralWhatsAppUrl && (
+              <a className="public-btn-contact-wa" href={centralWhatsAppUrl} target="_blank" rel="noopener noreferrer">
+                <WhatsAppIcon size={17} />Falar com a Cuida e Amor
+              </a>
+            )}
           </div>
         ) : visit ? (
           <>
@@ -196,6 +242,9 @@ export default function ConfirmVisitPublicPage() {
                 <CheckCircle2 size={28} />
                 <h2>Visita confirmada!</h2>
                 <p>Obrigado pelo retorno. Nossa equipe de enfermagem estará no horário combinado.</p>
+                <button type="button" className="public-btn-calendar" onClick={() => downloadVisitCalendarIcs(visit)}>
+                  <CalendarPlus size={16} />Adicionar à minha agenda
+                </button>
                 {visit.canRequestChange && (
                   <button type="button" className="public-link-change" onClick={() => { setMode('request_change'); setMotivo('') }}>
                     Precisa reagendar ou cancelar?
@@ -238,6 +287,11 @@ export default function ConfirmVisitPublicPage() {
                 <p>A equipe da <strong>Cuida e Amor</strong> já recebeu o alerta de pedido de remarcação/cancelamento.</p>
                 <p>Por favor, <strong>entre em contato com a Cuida e Amor</strong> para confirmarmos o cancelamento ou definirmos o novo horário.</p>
                 {visit.motivoStatus && <small className="public-reason-saved">Observação enviada: {visit.motivoStatus}</small>}
+                {centralWhatsAppUrl && (
+                  <a className="public-btn-contact-wa" href={centralWhatsAppUrl} target="_blank" rel="noopener noreferrer">
+                    <WhatsAppIcon size={17} />Falar com a Cuida e Amor no WhatsApp
+                  </a>
+                )}
               </div>
             )}
 
@@ -248,6 +302,11 @@ export default function ConfirmVisitPublicPage() {
                 <h2>{visit.respostaCliente === 'REJEITADA' ? 'Agendamento recusado' : 'Visita cancelada'}</h2>
                 <p>Este agendamento foi cancelado. Entre em contato com a <strong>Cuida e Amor</strong> caso deseje combinar uma nova data.</p>
                 {visit.motivoStatus && <small className="public-reason-saved">Motivo: {visit.motivoStatus}</small>}
+                {centralWhatsAppUrl && (
+                  <a className="public-btn-contact-wa" href={centralWhatsAppUrl} target="_blank" rel="noopener noreferrer">
+                    <WhatsAppIcon size={17} />Falar com a Cuida e Amor
+                  </a>
+                )}
               </div>
             )}
 
@@ -263,6 +322,11 @@ export default function ConfirmVisitPublicPage() {
                       ? 'Nossa enfermeira já está em atendimento.'
                       : 'Este agendamento não está mais aberto para confirmação. Entre em contato com a Cuida e Amor para reagendar.'}
                 </p>
+                {visit.status !== 'REALIZADA' && visit.status !== 'EM_ATENDIMENTO' && centralWhatsAppUrl && (
+                  <a className="public-btn-contact-wa" href={centralWhatsAppUrl} target="_blank" rel="noopener noreferrer">
+                    <WhatsAppIcon size={17} />Falar com a Cuida e Amor
+                  </a>
+                )}
               </div>
             )}
           </>

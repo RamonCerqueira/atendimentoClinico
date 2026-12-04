@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
+import { hasPrivilegedAccess, requireActiveClinicalAccess } from '@/lib/profileAccess'
 import { brazilDateKey } from '@/lib/clinicalPatientEligibility'
 import { isVisitOverdue, isVisitPastDay } from '@/lib/visitScheduleRules'
 
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export async function GET(request: NextRequest) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
 
   try {
@@ -27,9 +27,10 @@ export async function GET(request: NextRequest) {
       LEFT JOIN Senha s ON s.CodUsu = v.EnfermeiraCodUsu
       OUTER APPLY (
         SELECT TOP 1 EvolucaoId FROM AtendimentoClinicoEvolucao ev
-        WHERE ev.VisitaId = v.VisitaId ORDER BY ev.DataHora DESC
+        WHERE ev.VisitaId = v.VisitaId AND ev.ExcluidoEm IS NULL ORDER BY ev.DataHora DESC
       ) e
-      WHERE (${isAdmin ? 1 : 0} = 1 OR v.EnfermeiraCodUsu = ${userId})
+      WHERE v.ExcluidoEm IS NULL
+        AND (${isAdmin ? 1 : 0} = 1 OR v.EnfermeiraCodUsu = ${userId})
         AND (
           (v.Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')
             AND v.DataHora >= DATEADD(day, -30, SYSUTCDATETIME())
@@ -55,6 +56,7 @@ export async function GET(request: NextRequest) {
         AND (${isAdmin ? 1 : 0} = 1 OR EXISTS (
           SELECT 1 FROM AtendimentoClinicoVisita v
           WHERE v.CodCli = p.CodCli AND v.EnfermeiraCodUsu = ${userId}
+            AND v.ExcluidoEm IS NULL
             AND v.Status NOT IN (N'REALIZADA', N'CANCELADA')
         ))
       ORDER BY p.RevisarEm ASC
@@ -66,7 +68,7 @@ export async function GET(request: NextRequest) {
       FROM AtendimentoClinicoIntercorrencia i
       LEFT JOIN CLIENTEs c ON c.CodCli=i.CodCli
       LEFT JOIN Senha s ON s.CodUsu=i.EnfermeiraCodUsu
-      WHERE i.Status<>N'RESOLVIDA' AND (${isAdmin ? 1 : 0}=1 OR i.EnfermeiraCodUsu=${userId})
+      WHERE i.ExcluidoEm IS NULL AND i.Status<>N'RESOLVIDA' AND (${isAdmin ? 1 : 0}=1 OR i.EnfermeiraCodUsu=${userId})
       ORDER BY CASE i.Gravidade WHEN N'CRITICA' THEN 0 WHEN N'ALTA' THEN 1 WHEN N'MODERADA' THEN 2 ELSE 3 END, i.DataHora DESC
     `
 
@@ -79,7 +81,7 @@ export async function GET(request: NextRequest) {
       LEFT JOIN Senha s ON s.CodUsu=r.EnfermeiraCodUsu
       LEFT JOIN AtendimentoClinicoVisita v ON v.VisitaId=r.VisitaId
       WHERE (${isAdmin ? 1 : 0}=1 OR r.EnfermeiraCodUsu=${userId})
-        AND (r.VisitaId IS NULL OR v.Status IS NULL OR v.Status NOT IN (N'REALIZADA', N'CANCELADA', N'NAO_REALIZADA'))
+        AND (r.VisitaId IS NULL OR (v.ExcluidoEm IS NULL AND (v.Status IS NULL OR v.Status NOT IN (N'REALIZADA', N'CANCELADA', N'NAO_REALIZADA'))))
       ORDER BY r.AtualizadoEm DESC
     `
 
@@ -171,7 +173,7 @@ export async function GET(request: NextRequest) {
       return []
     }).concat(planReviews.map(plan => {
       const reviewDate = new Date(plan.RevisarEm).toISOString().slice(0, 10)
-      const overdue = new Date(`${reviewDate}T12:00:00`).getTime() < new Date(new Date().toDateString()).getTime()
+      const overdue = reviewDate < today
       return {
         id: `care-plan-${plan.CodCli}-${reviewDate}`, visitId: 0, patientId: Number(plan.CodCli),
         patientName: plan.NomePaciente || `Paciente ${plan.CodCli}`, nurseName: plan.Enfermeira || 'Equipe clínica',

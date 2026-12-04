@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { Prisma } from '@/generated/client'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { requireClinicalAccess } from '@/lib/profileAccess'
-import { getEffectiveVisitStatus, getVisitStatusLabel } from '@/lib/visitScheduleRules'
+import { requireActiveClinicalAccess } from '@/lib/profileAccess'
+import { getEffectiveVisitStatus, getVisitStatusLabel, visitBrazilDateKey } from '@/lib/visitScheduleRules'
+import { loadScaleCaregiversMap } from '@/lib/scaleCaregivers'
+import { pickBestVisitPhone } from '@/lib/whatsappInvite'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
 
   try {
@@ -54,10 +55,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
       scaleRows,
     ] = await Promise.all([
       prisma.$queryRaw<Array<Record<string, any>>>`
-        SELECT e.*, s.Usuario AS Enfermeira
+        SELECT TOP 150 e.*, s.Usuario AS Enfermeira
         FROM AtendimentoClinicoEvolucao e
         LEFT JOIN Senha s ON s.CodUsu = e.EnfermeiraCodUsu
-        WHERE e.CodCli = ${codCli}
+        WHERE e.CodCli = ${codCli} AND e.ExcluidoEm IS NULL
         ORDER BY e.DataHora DESC, e.EvolucaoId DESC
       `,
       prisma.$queryRaw<Array<Record<string, any>>>`
@@ -80,7 +81,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         SELECT TOP 100 i.*, s.Usuario AS Enfermeira
         FROM AtendimentoClinicoIntercorrencia i
         LEFT JOIN Senha s ON s.CodUsu = i.EnfermeiraCodUsu
-        WHERE i.CodCli = ${codCli}
+        WHERE i.CodCli = ${codCli} AND i.ExcluidoEm IS NULL
         ORDER BY CASE WHEN i.Status = N'RESOLVIDA' THEN 1 ELSE 0 END, i.DataHora DESC
       `,
       prisma.$queryRaw<Array<Record<string, any>>>`
@@ -93,10 +94,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         OUTER APPLY (
           SELECT TOP 1 e.EvolucaoId
           FROM AtendimentoClinicoEvolucao e
-          WHERE e.VisitaId = v.VisitaId
+          WHERE e.VisitaId = v.VisitaId AND e.ExcluidoEm IS NULL
           ORDER BY e.DataHora DESC
         ) ev
-        WHERE v.CodCli = ${codCli}
+        WHERE v.CodCli = ${codCli} AND v.ExcluidoEm IS NULL
         ORDER BY v.DataHora DESC, v.VisitaId DESC
       `,
       prisma.$queryRaw<Array<Record<string, any>>>`
@@ -127,29 +128,11 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     if (scaleRows[0]) {
       const sc = scaleRows[0]
       const pedido = Number(sc.Pedido)
-      const assignments = await prisma.$queryRaw<Array<{ CodInd: number }>>`
-        SELECT CodInd FROM Servico WHERE Pedido = ${pedido} AND COALESCE(CodInd, 0) > 0
-        UNION
-        SELECT CodInd2 AS CodInd FROM Servico WHERE Pedido = ${pedido} AND COALESCE(CodInd2, 0) > 0
-        UNION
-        SELECT CodInd3 AS CodInd FROM Servico WHERE Pedido = ${pedido} AND COALESCE(CodInd3, 0) > 0
-        UNION
-        SELECT CodInd FROM Servico1 WHERE Pedido = ${pedido} AND COALESCE(CodInd, 0) > 0 AND (Deletar IS NULL OR Deletar <> N'S')
-        UNION
-        SELECT CodInd2 AS CodInd FROM Servico1 WHERE Pedido = ${pedido} AND COALESCE(CodInd2, 0) > 0 AND (Deletar IS NULL OR Deletar <> N'S')
-        UNION
-        SELECT CodInd3 AS CodInd FROM Servico1 WHERE Pedido = ${pedido} AND COALESCE(CodInd3, 0) > 0 AND (Deletar IS NULL OR Deletar <> N'S')
-      `
-      const staffIds = Array.from(new Set(assignments.map(r => Number(r.CodInd)).filter(n => Number.isInteger(n) && n > 0)))
-      const staff = staffIds.length ? await prisma.$queryRaw<Array<{ id: number; nome: string | null }>>(Prisma.sql`
-        SELECT CodCli AS id, COALESCE(NULLIF(LTRIM(RTRIM(Cliente)), ''), Razao) AS nome FROM CLIENTEs WHERE CodCli IN (${Prisma.join(staffIds)})
-        UNION
-        SELECT CodUsu AS id, Usuario AS nome FROM Senha WHERE CodUsu IN (${Prisma.join(staffIds)})
-      `) : []
-      const nowDate = new Date()
-      const endDate = sc.DataSaida ? new Date(sc.DataSaida) : null
+      const caregiversMap = await loadScaleCaregiversMap([pedido])
+      const todayKey = visitBrazilDateKey(new Date())
+      const endKey = sc.DataSaida ? new Date(sc.DataSaida).toISOString().slice(0, 10) : null
       const statusStr = String(sc.Status || '').trim().toUpperCase()
-      const ativa = (!statusStr || ['ATIVO', 'ATIVA'].includes(statusStr)) && (!endDate || endDate.getTime() >= new Date(nowDate.toDateString()).getTime())
+      const ativa = (!statusStr || ['ATIVO', 'ATIVA'].includes(statusStr)) && (!endKey || endKey >= todayKey)
       escala = {
         id: pedido,
         ativa,
@@ -157,10 +140,19 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         contratante: sc.Contratante || null,
         responsavel: sc.Responsavel || null,
         dataInicio: sc.DataInicio ? new Date(sc.DataInicio).toISOString().slice(0, 10) : null,
-        dataFim: sc.DataSaida ? new Date(sc.DataSaida).toISOString().slice(0, 10) : null,
-        cuidadores: staff.map(item => ({ id: Number(item.id), nome: item.nome || `Profissional #${item.id}` })),
+        dataFim: endKey,
+        cuidadores: caregiversMap.get(pedido) || [],
       }
     }
+
+    const bestPhone = pickBestVisitPhone({
+      codCli,
+      cliTel: patientRow.telefone,
+      cliTel2: patientRow.celular,
+      respCodCli: respId || null,
+      respTel: patientRow.responsavel_telefone,
+      respTel2: patientRow.responsavel_celular,
+    })
 
     const now = new Date()
     const visitas = visitsRaw.map(v => ({
@@ -196,6 +188,8 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         segmento: patientRow.segmento || 'Idoso',
         responsavel_nome: patientRow.responsavel_nome || null,
         responsavel_contato: patientRow.responsavel_celular || patientRow.responsavel_telefone || null,
+        whatsapp_telefone: bestPhone?.phoneWa || null,
+        whatsapp_exibicao: bestPhone?.phoneDisplay || null,
       },
       escala,
       anamnese,

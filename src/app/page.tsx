@@ -11,7 +11,7 @@ import AccessWorkspace from './access-workspace'
 import MedicalRecordWorkspace from './medical-record-workspace'
 import { type CarePlan, type CarePlanDraft } from './care-plan-workspace'
 import { getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, isVisitOverdue } from '@/lib/visitScheduleRules'
-import { buildWhatsAppInviteUrl, formatPhoneForClientesDb } from '@/lib/whatsappInvite'
+import { buildWhatsAppInviteUrl, formatPhoneForClientesDb, pickBestVisitPhone } from '@/lib/whatsappInvite'
 import WhatsAppIcon from './whatsapp-icon'
 
 type Patient = { id: number; responsavel_id?: number; nome?: string; razao?: string; cpf_cnpj?: string | null; data_nascimento?: string; sexo?: string; telefone?: string; celular?: string; endereco?: string; bairro?: string; cidade?: string; segmento?: string; status?: string; responsavel_nome?: string; email?: string; patologias?: string; escala_id?: number | null; escala_inicio?: string | null; escala_fim?: string | null; escala_responsavel?: string | null; escala_contratante?: string | null; escala_cuidadores?: { id: number; nome: string }[] }
@@ -55,11 +55,45 @@ function addressQuery(address?: string, neighborhood?: string, city?: string) { 
 function mapsUrl(address: string) { return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` }
 function wazeUrl(address: string) { return `https://waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes` }
 function dayRouteUrl(visits: Visit[]) {
-  const destinations = visits.filter(visit => visit.Status !== 'CANCELADA').map(visit => addressQuery(visit.Endereco, visit.Bairro, visit.Cidade)).filter(Boolean)
+  const destinations = visits
+    .filter(visit => ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status))
+    .map(visit => addressQuery(visit.Endereco, visit.Bairro, visit.Cidade))
+    .filter(Boolean)
   if (!destinations.length) return ''
-  const params = new URLSearchParams({ api: '1', destination: destinations[destinations.length - 1]!, travelmode: 'driving' })
-  if (destinations.length > 1) params.set('waypoints', destinations.slice(0, -1).join('|'))
+  const capped = destinations.slice(0, 10)
+  const params = new URLSearchParams({ api: '1', destination: capped[capped.length - 1]!, travelmode: 'driving' })
+  if (capped.length > 1) params.set('waypoints', capped.slice(0, -1).join('|'))
   return `https://www.google.com/maps/dir/?${params.toString()}`
+}
+function localDraftStorageKey(userId: number | undefined, codCli: number, visitId: number | null) {
+  return `cuida_clinico_draft_v1:${userId || 0}:${codCli}:${visitId || 'paciente'}`
+}
+function readLocalDraft(storageKey: string): { form: Form; updatedAt: number } | null {
+  try {
+    const raw = window.localStorage.getItem(storageKey)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && parsed.form && typeof parsed.updatedAt === 'number') {
+      return { form: parsed.form as Form, updatedAt: parsed.updatedAt }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null
+}
+function writeLocalDraft(storageKey: string, form: Form) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify({ form, updatedAt: Date.now() }))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+function removeLocalDraft(storageKey: string) {
+  try {
+    window.localStorage.removeItem(storageKey)
+  } catch {
+    // Ignore storage errors
+  }
 }
 function neighborhoodLabel(value?: string) { return value?.trim().replace(/\s+/g, ' ') || 'Bairro não informado' }
 function neighborhoodKey(value?: string) { return neighborhoodLabel(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR') }
@@ -135,12 +169,12 @@ export default function AtendimentoClinico() {
   const [bookingOpen, setBookingOpen] = useState(false)
   const [neighborhoodFilter, setNeighborhoodFilter] = useState('')
   const [clockNow, setClockNow] = useState(() => new Date())
-  const [completedSummary, setCompletedSummary] = useState('')
+  const [completedSummary, setCompletedSummary] = useState<{ text: string; phoneWa?: string | null; phoneDisplay?: string | null; recipientName?: string | null } | null>(null)
   const [summaryCopied, setSummaryCopied] = useState(false)
   const [form, setForm] = useState<Form>(blankForm)
   const [formDrafts, setFormDrafts] = useState<Record<string, Form>>({})
   const [draftReadyKey, setDraftReadyKey] = useState('')
-  const [draftState, setDraftState] = useState<'clean' | 'loading' | 'saving' | 'saved' | 'error'>('clean')
+  const [draftState, setDraftState] = useState<'clean' | 'loading' | 'saving' | 'saved' | 'offline' | 'error'>('clean')
   const savedDraftKeys = useRef(new Set<string>())
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -347,37 +381,66 @@ export default function AtendimentoClinico() {
   useEffect(() => {
     if (!authenticated || !patientId) return
     const key = `${patientId}:${activeVisitId || 'paciente'}`
+    const storageKey = localDraftStorageKey(user?.id, patientId, activeVisitId)
     let current = true
     setDraftReadyKey('')
     setDraftState('loading')
+    const localDraft = readLocalDraft(storageKey)
     const suffix = activeVisitId ? `?visitaId=${activeVisitId}` : ''
     api(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/rascunho${suffix}`)
       .then(result => {
         if (!current) return
-        if (result.dados && typeof result.dados === 'object') {
+        const serverUpdatedAt = result.atualizadoEm ? new Date(result.atualizadoEm).getTime() : 0
+        if (localDraft && localDraft.updatedAt > serverUpdatedAt + 2000) {
+          setForm(localDraft.form)
+          setFormDrafts(existing => ({ ...existing, [key]: localDraft.form }))
+          setDraftState(navigator.onLine ? 'saving' : 'offline')
+        } else if (result.dados && typeof result.dados === 'object') {
           setForm(result.dados as Form)
-          setFormDrafts(existing => ({ ...existing, [`${patientId}:${activeVisitId || 'paciente'}`]: result.dados as Form }))
+          setFormDrafts(existing => ({ ...existing, [key]: result.dados as Form }))
           savedDraftKeys.current.add(key)
           setDraftState('saved')
-        } else setDraftState('clean')
+        } else if (localDraft) {
+          setForm(localDraft.form)
+          setFormDrafts(existing => ({ ...existing, [key]: localDraft.form }))
+          setDraftState(navigator.onLine ? 'saving' : 'offline')
+        } else {
+          setDraftState('clean')
+        }
       })
-      .catch(() => { if (current) setDraftState('error') })
+      .catch(() => {
+        if (!current) return
+        if (localDraft) {
+          setForm(localDraft.form)
+          setFormDrafts(existing => ({ ...existing, [key]: localDraft.form }))
+          setDraftState('offline')
+        } else {
+          setDraftState(navigator.onLine ? 'error' : 'offline')
+        }
+      })
       .finally(() => { if (current) setDraftReadyKey(key) })
     return () => { current = false }
-  }, [authenticated, patientId, activeVisitId])
+  }, [authenticated, patientId, activeVisitId, user?.id])
 
   useEffect(() => {
     if (!authenticated || !patientId) return
     const key = `${patientId}:${activeVisitId || 'paciente'}`
+    const storageKey = localDraftStorageKey(user?.id, patientId, activeVisitId)
     if (draftReadyKey !== key || saving) return
     const hasContent = Object.values(form).some(value => Array.isArray(value) ? value.length > 0 : value !== '' && value !== 0)
     const suffix = activeVisitId ? `?visitaId=${activeVisitId}` : ''
     if (!hasContent) {
+      removeLocalDraft(storageKey)
       setDraftState('clean')
       if (savedDraftKeys.current.has(key)) {
         savedDraftKeys.current.delete(key)
         void fetch(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/rascunho${suffix}`, { method: 'DELETE' }).catch(() => undefined)
       }
+      return
+    }
+    writeLocalDraft(storageKey, form)
+    if (!isOnline) {
+      setDraftState('offline')
       return
     }
     setDraftState('saving')
@@ -386,10 +449,10 @@ export default function AtendimentoClinico() {
     const timer = window.setTimeout(() => {
       api(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/rascunho`, { method: 'PUT', body: JSON.stringify({ visitaId: activeVisitId, dados: form }), signal: controller.signal })
         .then(() => { if (!cancelled) { savedDraftKeys.current.add(key); setDraftState('saved') } })
-        .catch(caught => { if (!cancelled && !(caught instanceof DOMException && caught.name === 'AbortError')) setDraftState('error') })
+        .catch(caught => { if (!cancelled && !(caught instanceof DOMException && caught.name === 'AbortError')) setDraftState(navigator.onLine ? 'error' : 'offline') })
     }, 900)
     return () => { cancelled = true; window.clearTimeout(timer); controller.abort() }
-  }, [authenticated, patientId, activeVisitId, form, draftReadyKey, saving])
+  }, [authenticated, patientId, activeVisitId, form, draftReadyKey, saving, isOnline, user?.id])
 
   const patient = selectedPatientRecord?.id === patientId ? selectedPatientRecord : patients.find(item => item.id === patientId) || null
   const patientScale: ActiveScale | undefined = patient?.escala_id ? {
@@ -880,24 +943,27 @@ export default function AtendimentoClinico() {
   }
 
   async function deleteVisit(visit: Visit) {
-    if (!window.confirm(`Deseja excluir permanentemente a visita de ${visit.NomePaciente || `Idoso #${visit.CodCli}`}? Esta ação fica registrada na auditoria.`)) return
+    const motivo = window.prompt(`Motivo da exclusão da visita de ${visit.NomePaciente || `Idoso #${visit.CodCli}`} (opcional — o registro ficará arquivado na auditoria):`, '')
+    if (motivo === null) return
     setError(''); setNotice('')
     try {
-      await api(`/api/atendimento-clinico/visitas/${visit.VisitaId}`, { method: 'DELETE' })
+      await api(`/api/atendimento-clinico/visitas/${visit.VisitaId}`, { method: 'DELETE', body: JSON.stringify({ motivo: motivo.trim() || undefined }) })
       await loadVisits()
       await loadNotifications().catch(() => undefined)
-      setNotice('Registro de visita excluído com sucesso.')
+      setNotice('Visita excluída com registro preservado na auditoria.')
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível excluir a visita.') }
   }
 
   async function deleteEvolution(evolucaoId: number) {
     if (!patient) return
-    if (!window.confirm('Deseja excluir permanentemente este registro de evolução clínica? Esta ação fica registrada na auditoria.')) return
+    const motivo = window.prompt('Motivo da exclusão desta evolução clínica (opcional — o registro ficará preservado na auditoria):', '')
+    if (motivo === null) return
     setError(''); setNotice('')
     try {
-      await api(`/api/atendimento-clinico/pacientes/${patient.id}/evolucoes/${evolucaoId}`, { method: 'DELETE' })
+      await api(`/api/atendimento-clinico/pacientes/${patient.id}/evolucoes/${evolucaoId}`, { method: 'DELETE', body: JSON.stringify({ motivo: motivo.trim() || undefined }) })
       await loadEvolutions(patient.id)
-      setNotice('Evolução clínica excluída com sucesso.')
+      await loadVisits().catch(() => undefined)
+      setNotice('Evolução clínica arquivada na auditoria.')
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível excluir a evolução.') }
   }
 
@@ -923,28 +989,45 @@ export default function AtendimentoClinico() {
     }
     setSaving(true); setError(''); setNotice('')
     try {
-      await api(`/api/atendimento-clinico/pacientes/${patient.id}/evolucoes`, { method: 'POST', body: JSON.stringify({ ...form, visitaId: visitId ?? null }) })
-      if (visitId) {
-        const details = [
-          form.pa && `PA ${form.pa} mmHg`, form.spo2 && `SpO₂ ${form.spo2}%`, form.fc && `FC ${form.fc} bpm`,
-          form.temperatura && `Temperatura ${form.temperatura} °C`, form.fr && `FR ${form.fr} irpm`, form.hgt && `HGT ${form.hgt}`,
-        ].filter(Boolean)
-        const assessment = [form.consciencia, form.condicaoGeral && `Condição geral: ${form.condicaoGeral}`, form.observacoes].filter(Boolean)
-        const care = [form.lpp === 'Sim' && `LPP registrada${form.localizacaoLpp ? ` em ${form.localizacaoLpp}` : ''}${form.grauLpp ? ` (${form.grauLpp})` : ''}`, ...form.curativos, form.lesoes].filter(Boolean)
-        const greeting = patientScale?.contratante || patient.responsavel_nome
-        const summary = [
-          greeting ? `Olá, ${greeting}!` : 'Olá!',
-          `A enfermeira ${user?.nome || 'da equipe Cuida e Amor'} concluiu a visita de hoje de ${patient.nome || patient.razao || `idoso #${patient.id}`}.`,
-          details.length ? `🩺 Sinais registrados: ${details.join('; ')}.` : '',
-          assessment.length ? `📋 Avaliação registrada: ${assessment.join('; ')}.` : '',
-          care.length ? `🩹 Cuidados registrados: ${care.join('; ')}.` : '',
-          'Atenciosamente, Equipe Cuida e Amor',
-        ].filter(Boolean).join('\n\n')
-        setCompletedSummary(summary)
-        setSummaryCopied(false)
-      }
+      const savedRes = await api(`/api/atendimento-clinico/pacientes/${patient.id}/evolucoes`, { method: 'POST', body: JSON.stringify({ ...form, visitaId: visitId ?? null }) })
+      const resolvedVisitId = visitId || (savedRes?.evolucao?.VisitaId ? Number(savedRes.evolucao.VisitaId) : null)
+      const relatedVisit = (resolvedVisitId ? visits.find(item => item.VisitaId === resolvedVisitId) : null)
+        || visits.find(item => item.CodCli === patient.id && item.TelefoneWhatsApp)
+        || null
+      const fallbackPhone = !relatedVisit?.TelefoneWhatsApp
+        ? pickBestVisitPhone({ codCli: patient.id, cliTel: patient.telefone, cliTel2: patient.celular })
+        : null
+      const summaryPhoneWa = relatedVisit?.TelefoneWhatsApp || fallbackPhone?.phoneWa || null
+      const summaryPhoneDisplay = relatedVisit?.TelefoneExibicao || fallbackPhone?.phoneDisplay || null
+      const recipientName = relatedVisit?.ResponsavelNome || patientScale?.contratante || patient.responsavel_nome || patient.nome || patient.razao || null
+
+      const details = [
+        form.pa && `PA ${form.pa} mmHg`, form.spo2 && `SpO₂ ${form.spo2}%`, form.fc && `FC ${form.fc} bpm`,
+        form.temperatura && `Temperatura ${form.temperatura} °C`, form.fr && `FR ${form.fr} irpm`, form.hgt && `HGT ${form.hgt}`,
+      ].filter(Boolean)
+      const assessment = [form.consciencia, form.condicaoGeral && `Condição geral: ${form.condicaoGeral}`, form.observacoes].filter(Boolean)
+      const care = [form.lpp === 'Sim' && `LPP registrada${form.localizacaoLpp ? ` em ${form.localizacaoLpp}` : ''}${form.grauLpp ? ` (${form.grauLpp})` : ''}`, ...form.curativos, form.lesoes].filter(Boolean)
+      const greeting = patientScale?.contratante || patient.responsavel_nome
+      const summary = [
+        greeting ? `Olá, ${greeting}!` : 'Olá!',
+        `A enfermeira ${user?.nome || 'da equipe Cuida e Amor'} concluiu a visita de hoje de ${patient.nome || patient.razao || `idoso #${patient.id}`}.`,
+        details.length ? `🩺 Sinais registrados: ${details.join('; ')}.` : '',
+        assessment.length ? `📋 Avaliação registrada: ${assessment.join('; ')}.` : '',
+        care.length ? `🩹 Cuidados registrados: ${care.join('; ')}.` : '',
+        'Atenciosamente, Equipe Cuida e Amor',
+      ].filter(Boolean).join('\n\n')
+      setCompletedSummary({
+        text: summary,
+        phoneWa: summaryPhoneWa,
+        phoneDisplay: summaryPhoneDisplay,
+        recipientName,
+      })
+      setSummaryCopied(false)
+
       const savedKey = `${patient.id}:${visitId || 'paciente'}`
       savedDraftKeys.current.delete(savedKey)
+      removeLocalDraft(localDraftStorageKey(user?.id, patient.id, visitId ?? null))
+      removeLocalDraft(localDraftStorageKey(user?.id, patient.id, null))
       setFormDrafts(current => { const next = { ...current }; delete next[savedKey]; return next })
       if (currentPatientIdRef.current === patient.id) { setForm(blankForm); setActiveVisitId(null) }
       await loadEvolutions(patient.id); await loadVisits(); await loadNotifications().catch(() => undefined); setNotice('Evolução salva no prontuário.')
@@ -984,8 +1067,9 @@ export default function AtendimentoClinico() {
   }
 
   async function copyCompletedSummary() {
+    if (!completedSummary) return
     try {
-      await navigator.clipboard.writeText(completedSummary)
+      await navigator.clipboard.writeText(completedSummary.text)
       setSummaryCopied(true)
     } catch {
       setError('Não foi possível copiar o resumo. Selecione o texto e copie manualmente.')
@@ -997,7 +1081,7 @@ export default function AtendimentoClinico() {
       if (event.key !== 'Escape') return
       if (phoneModal) setPhoneModal(null)
       else if (regularizeModal) setRegularizeModal(null)
-      else if (completedSummary) setCompletedSummary('')
+      else if (completedSummary) setCompletedSummary(null)
       else if (bookingOpen) { setBookingOpen(false); setBookingVisitId(null) }
       else if (notificationsOpen) setNotificationsOpen(false)
     }
@@ -1012,7 +1096,7 @@ export default function AtendimentoClinico() {
     <aside className="sidebar"><a className="brand-lockup sidebar-brand" href="#agenda" onClick={event => { event.preventDefault(); setView('agenda') }}><div className="sidebar-logo-badge"><img src="/logo01.svg" alt="Cuida e Amor" className="sidebar-logo-img" /></div><div><strong>Cuida e Amor</strong><span>ATENDIMENTO CLÍNICO</span></div></a><div className="side-section-label">ESPAÇO DE TRABALHO</div><nav className="main-nav">{navigation.map(item => { const count = item.key === 'agenda' ? dayVisits.filter(v => v.Status !== 'CANCELADA').length : item.key === 'pendencias' ? notifications.length : 0; return <button key={item.key} className={`nav-item ${view === item.key ? 'active' : ''}`} onClick={() => { setView(item.key as 'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos'); setNotice(''); setError('') }} title={item.label}><span className="nav-icon-box"><item.icon size={19} strokeWidth={1.9} />{count > 0 && <span className="nav-badge-mobile">{count > 99 ? '99+' : count}</span>}</span><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count nav-count-desktop">{count}</span>}</button> })}</nav><div className="sidebar-note"><div className="note-icon"><Activity size={17} /></div><div><strong>Registre cada cuidado</strong><span>O histórico do paciente fica reunido em sua ficha.</span></div></div><div className="side-user"><div className="avatar user-avatar">{initials(user?.nome || 'EN')}</div><div className="side-user-copy"><strong>{user?.nome || 'Equipe clínica'}</strong><span>{isAdmin ? 'Acesso administrativo' : 'Equipe de enfermagem'}</span></div><button className="icon-button signout" title="Sair" onClick={signOut}><LogOut size={17} /></button></div></aside>
     <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida e Amor" className="topbar-logo-img inline-block" /><span className="hidden sm:inline">Cuida e Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'prontuario' ? 'Prontuário clínico' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'acessos' ? 'Acessos' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'overdue' ? <AlertTriangle size={16} /> : item.type === 'client_request' ? <BellRing size={16} /> : item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
       <div className="content-area">
-        {!isOnline && <div className="connection-banner" role="status"><WifiOff size={18} /><div><strong>Sem conexão com a internet</strong><span>Agenda e registros clínicos precisam de conexão. O formulário não será salvo offline.</span></div></div>}
+        {!isOnline && <div className="connection-banner" role="status"><WifiOff size={18} /><div><strong>Sem conexão com a internet</strong><span>Seu rascunho de evolução continua salvo neste aparelho e será sincronizado automaticamente quando a conexão voltar.</span></div></div>}
         {(notice || error) && <div className={`toast ${error ? 'toast-error' : ''}`} role={error ? 'alert' : 'status'}>{error ? <X size={16} /> : <Check size={16} />}{error || notice}<button onClick={() => { setNotice(''); setError('') }} aria-label="Fechar"><X size={15} /></button></div>}
         {view === 'agenda' && <div className="agenda-editorial">
           <div className="page-heading agenda-hero-heading">
@@ -1280,6 +1364,7 @@ export default function AtendimentoClinico() {
             </div>
           ) : (
             <form onSubmit={saveMissingPhoneAndOpenWhatsApp} className="access-modal-form">
+              {error && <div className="alert error" role="alert"><AlertTriangle size={15} /><span>{error}</span></div>}
               {phoneModal.visit.ResponsavelCodCli && (
                 <div className="phone-target-selector" role="radiogroup" aria-label="Salvar telefone em qual cadastro">
                   <button
@@ -1342,6 +1427,7 @@ export default function AtendimentoClinico() {
             <button type="button" className="icon-button" onClick={() => setRegularizeModal(null)} aria-label="Fechar"><X size={18} /></button>
           </div>
           <form onSubmit={submitRegularization} className="access-modal-form">
+            {error && <div className="alert error" role="alert"><AlertTriangle size={15} /><span>{error}</span></div>}
             <div className="regularize-quick-reasons">
               <span>Motivos rápidos (opcional)</span>
               <div>
@@ -1377,8 +1463,9 @@ export default function AtendimentoClinico() {
         </section>
       </div>
     )}
-    {completedSummary && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setCompletedSummary('') }}><section className="summary-modal" role="dialog" aria-modal="true" aria-labelledby="summary-title"><div className="modal-header"><div><span className="eyebrow">VISITA CONCLUÍDA</span><h2 id="summary-title">Resumo para compartilhar</h2><p>Confira as informações registradas antes de copiar ou abrir o WhatsApp.</p></div><button className="icon-button" onClick={() => setCompletedSummary('')} aria-label="Fechar resumo"><X size={19} /></button></div><pre className="summary-preview">{completedSummary}</pre><div className="modal-footer"><button type="button" className="secondary" onClick={() => setCompletedSummary('')}>Fechar</button><button type="button" className="secondary" onClick={copyCompletedSummary}>{summaryCopied ? <Check size={16} /> : <ClipboardList size={16} />}{summaryCopied ? 'Copiado' : 'Copiar resumo'}</button><a className="primary" href={`https://wa.me/?text=${encodeURIComponent(completedSummary)}`} target="_blank" rel="noreferrer">Abrir WhatsApp<ChevronRight size={16} /></a></div></section></div>}
+    {completedSummary && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setCompletedSummary(null) }}><section className="summary-modal" role="dialog" aria-modal="true" aria-labelledby="summary-title"><div className="modal-header"><div><span className="eyebrow">VISITA CONCLUÍDA</span><h2 id="summary-title">Resumo para compartilhar</h2><p>{completedSummary.phoneWa ? `Destinatário preenchido automaticamente: ${completedSummary.recipientName || 'Responsável'} (${completedSummary.phoneDisplay || completedSummary.phoneWa}).` : 'Nenhum telefone WhatsApp encontrado no cadastro — confira o contato antes de enviar.'}</p></div><button className="icon-button" onClick={() => setCompletedSummary(null)} aria-label="Fechar resumo"><X size={19} /></button></div><pre className="summary-preview">{completedSummary.text}</pre><div className="modal-footer"><button type="button" className="secondary" onClick={() => setCompletedSummary(null)}>Fechar</button><button type="button" className="secondary" onClick={copyCompletedSummary}>{summaryCopied ? <Check size={16} /> : <ClipboardList size={16} />}{summaryCopied ? 'Copiado' : 'Copiar resumo'}</button><a className="primary" href={`https://wa.me/${completedSummary.phoneWa || ''}?text=${encodeURIComponent(completedSummary.text)}`} target="_blank" rel="noreferrer"><WhatsAppIcon size={15} />{completedSummary.phoneWa ? 'Enviar no WhatsApp' : 'Abrir WhatsApp'}<ChevronRight size={16} /></a></div></section></div>}
     {bookingOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) { setBookingOpen(false); setBookingVisitId(null) } }}><section className="booking-modal booking-modal-grouped" role="dialog" aria-modal="true" aria-labelledby="booking-title"><div className="modal-header"><div><span className="eyebrow">ORGANIZAÇÃO DO CUIDADO</span><h2 id="booking-title">{bookingVisitId ? 'Remarcar visita' : 'Agendar visitas'}</h2><p>{bookingVisitId ? 'Escolha uma nova data e horário.' : 'Busque direto pelo idoso ou selecione um bairro para listar todos os idosos elegíveis.'}</p></div><button className="icon-button" onClick={() => { setBookingOpen(false); setBookingVisitId(null) }} aria-label="Fechar"><X size={19} /></button></div><form onSubmit={createVisit}>
+      {error && <div className="alert error" role="alert" style={{ marginBottom: 12 }}><AlertTriangle size={15} /><span>{error}</span></div>}
       {!bookingVisitId && <div className="booking-selection-workspace">
         <>
           <div className="booking-neighborhood-picker">

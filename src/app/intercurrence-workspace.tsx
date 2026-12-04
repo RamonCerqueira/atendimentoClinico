@@ -114,11 +114,15 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
   }
 
   async function removeIncident(item: Incident) {
-    if (!window.confirm(`Deseja excluir permanentemente esta intercorrência de ${item.NomePaciente || `Idoso #${item.CodCli}`}? Esta ação fica registrada na auditoria.`)) return
+    const motivo = window.prompt(`Motivo da exclusão desta intercorrência de ${item.NomePaciente || `Idoso #${item.CodCli}`} (opcional — ficará arquivada na auditoria):`, '')
+    if (motivo === null) return
     setError(''); setNotice('')
     try {
-      await api(`/api/atendimento-clinico/intercorrencias/${item.IntercorrenciaId}`, { method: 'DELETE' })
-      setNotice('Intercorrência excluída com sucesso.')
+      await api(`/api/atendimento-clinico/intercorrencias/${item.IntercorrenciaId}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ motivo: motivo.trim() || undefined }),
+      })
+      setNotice('Intercorrência arquivada na auditoria.')
       await load()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível excluir a intercorrência.') }
   }

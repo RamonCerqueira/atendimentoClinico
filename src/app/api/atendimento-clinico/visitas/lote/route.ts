@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
+import { hasPrivilegedAccess, requireActiveClinicalAccess } from '@/lib/profileAccess'
 import { hasScaleForPatientOnDate } from '@/lib/clinicalPatientEligibility'
 import { Prisma } from '@/generated/client'
 
@@ -12,7 +12,7 @@ export const revalidate = 0
 type BatchVisitInput = { codCli: number; dataHora: string }
 
 export async function POST(request: NextRequest) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
 
   try {
@@ -78,6 +78,7 @@ export async function POST(request: NextRequest) {
         const conflicts = await transaction.$queryRaw<Array<{ VisitaId: number }>>`
           SELECT TOP 1 VisitaId FROM AtendimentoClinicoVisita WITH (UPDLOCK, HOLDLOCK)
           WHERE EnfermeiraCodUsu = ${nurseId}
+            AND ExcluidoEm IS NULL
             AND Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')
             AND DataHora > DATEADD(second, -5400, ${visit.dataHora}) AND DataHora < DATEADD(second, 5400, ${visit.dataHora})
         `

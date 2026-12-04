@@ -14,6 +14,24 @@ export function visitBrazilDateKey(value: Date | string): string {
   return brazilDateFormatter.format(date)
 }
 
+/**
+ * Converte uma data YYYY-MM-DD (horário oficial de Brasília, UTC-3) para o instante UTC de início do dia (00:00:00-03:00 = 03:00:00Z).
+ */
+export function brazilDayStartUtc(dateKey: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return null
+  const date = new Date(`${dateKey}T00:00:00-03:00`)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+/**
+ * Converte uma data YYYY-MM-DD (Brasília) para o instante UTC exclusivo do fim do dia (dia seguinte 00:00:00-03:00).
+ */
+export function brazilDayEndExclusiveUtc(dateKey: string): Date | null {
+  const start = brazilDayStartUtc(dateKey)
+  if (!start) return null
+  return new Date(start.getTime() + 24 * 60 * 60 * 1000)
+}
+
 export function isVisitPastDay(dataHora: Date | string, now: Date = new Date()): boolean {
   const visitKey = visitBrazilDateKey(dataHora)
   const todayKey = visitBrazilDateKey(now)

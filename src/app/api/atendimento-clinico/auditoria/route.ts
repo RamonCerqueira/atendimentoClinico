@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@/generated/client'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
+import { hasPrivilegedAccess, requireActiveClinicalAccess } from '@/lib/profileAccess'
+import { brazilDayEndExclusiveUtc, brazilDayStartUtc } from '@/lib/visitScheduleRules'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export async function GET(request: NextRequest) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
   if (!hasPrivilegedAccess(request)) return NextResponse.json({ sucesso: false, mensagem: 'Auditoria disponível apenas para a administração' }, { status: 403 })
   try {
@@ -20,8 +21,10 @@ export async function GET(request: NextRequest) {
     const userId = Number(params.get('profissional'))
     const patientId = Number(params.get('idoso'))
     const action = String(params.get('acao') || '').trim().slice(0, 60)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(from)) filters.push(Prisma.sql`a.CriadoEm >= CAST(${from} AS date)`)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(to)) filters.push(Prisma.sql`a.CriadoEm < DATEADD(day, 1, CAST(${to} AS date))`)
+    const fromUtc = brazilDayStartUtc(from)
+    const toUtc = brazilDayEndExclusiveUtc(to)
+    if (fromUtc) filters.push(Prisma.sql`a.CriadoEm >= ${fromUtc}`)
+    if (toUtc) filters.push(Prisma.sql`a.CriadoEm < ${toUtc}`)
     if (Number.isInteger(userId) && userId > 0) filters.push(Prisma.sql`a.CodUsu = ${userId}`)
     if (Number.isInteger(patientId) && patientId > 0) filters.push(Prisma.sql`a.CodCli = ${patientId}`)
     if (action) filters.push(Prisma.sql`a.Acao = ${action}`)

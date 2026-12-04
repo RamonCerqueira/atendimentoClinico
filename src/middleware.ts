@@ -1,8 +1,13 @@
 import { jwtVerify } from 'jose'
 import { NextRequest, NextResponse } from 'next/server'
 
-function normalized(value: unknown) {
-  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase()
+function masterUserIds(): number[] {
+  const raw = String(process.env.CLINICAL_MASTER_USER_IDS || '59')
+  const parsed = raw
+    .split(',')
+    .map(part => Number(part.trim()))
+    .filter(id => Number.isInteger(id) && id > 0)
+  return parsed.length ? parsed : [59]
 }
 
 export async function middleware(request: NextRequest) {
@@ -17,7 +22,7 @@ export async function middleware(request: NextRequest) {
     if (!Number.isInteger(id) || id < 1) return NextResponse.json({ sucesso: false, mensagem: 'Sessão inválida' }, { status: 401 })
     const perfil = String(payload.perfil || '')
     const role = String(payload.role || '').toUpperCase()
-    const otavio = id === 59 || normalized(payload.nome).includes('OTAVIO') || normalized(payload.email).includes('OTAVIO')
+    const otavio = masterUserIds().includes(id)
     const privileged = perfil === '3' || ['ADMIN', 'ADM'].includes(role) || otavio
     const nurseAllowed = payload.atendimentoClinico === true
     if (!privileged && !nurseAllowed) return NextResponse.json({ sucesso: false, mensagem: 'Acesso disponível para enfermagem habilitada e administração.' }, { status: 403 })

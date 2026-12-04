@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@/generated/client'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { hasPrivilegedAccess } from '@/lib/profileAccess'
-import { getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, isVisitOverdue } from '@/lib/visitScheduleRules'
+import { hasPrivilegedAccess, requireActiveClinicalAccess } from '@/lib/profileAccess'
+import { brazilDayEndExclusiveUtc, brazilDayStartUtc, getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, isVisitOverdue } from '@/lib/visitScheduleRules'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -22,6 +22,8 @@ const legacyRatingFields = [
 ] as const
 
 export async function GET(request: NextRequest) {
+  const denied = await requireActiveClinicalAccess(request)
+  if (denied) return denied
   if (!hasPrivilegedAccess(request)) {
     return NextResponse.json({ sucesso: false, mensagem: 'Relatórios disponíveis apenas para a administração' }, { status: 403 })
   }
@@ -29,7 +31,7 @@ export async function GET(request: NextRequest) {
   try {
     await ensureAtendimentoClinicoTables()
     const params = request.nextUrl.searchParams
-    const filters: Prisma.Sql[] = []
+    const filters: Prisma.Sql[] = [Prisma.sql`v.ExcluidoEm IS NULL`]
     const dateFrom = params.get('dataInicio')
     const dateTo = params.get('dataFim')
     const nurseId = Number(params.get('enfermeira'))
@@ -43,8 +45,10 @@ export async function GET(request: NextRequest) {
     const neighborhood = String(params.get('bairro') || '').trim().slice(0, 100)
     const status = String(params.get('status') || '').trim().toUpperCase()
 
-    if (dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) filters.push(Prisma.sql`v.DataHora >= CAST(${dateFrom} AS date)`)
-    if (dateTo && /^\d{4}-\d{2}-\d{2}$/.test(dateTo)) filters.push(Prisma.sql`v.DataHora < DATEADD(day, 1, CAST(${dateTo} AS date))`)
+    const fromUtc = dateFrom ? brazilDayStartUtc(dateFrom) : null
+    const toUtc = dateTo ? brazilDayEndExclusiveUtc(dateTo) : null
+    if (fromUtc) filters.push(Prisma.sql`v.DataHora >= ${fromUtc}`)
+    if (toUtc) filters.push(Prisma.sql`v.DataHora < ${toUtc}`)
     if (Number.isInteger(nurseId) && nurseId > 0) filters.push(Prisma.sql`v.EnfermeiraCodUsu = ${nurseId}`)
     if (Number.isInteger(patientId) && patientId > 0) filters.push(Prisma.sql`v.CodCli = ${patientId}`)
     if (patientSearch) {
@@ -116,9 +120,13 @@ export async function GET(request: NextRequest) {
           e.SatisfacaoMonitoramentoSemana, e.SatisfacaoMonitoramentoFimSemana,
           e.SatisfacaoEquipeManha, e.SatisfacaoEquipeTarde
         FROM AtendimentoClinicoEvolucao e
-        WHERE e.VisitaId = v.VisitaId OR (e.VisitaId IS NULL AND e.CodCli = v.CodCli
-          AND e.EnfermeiraCodUsu = v.EnfermeiraCodUsu AND CAST(e.DataHora AS date) = CAST(v.DataHora AS date))
-        ORDER BY e.DataHora DESC
+        WHERE e.ExcluidoEm IS NULL
+          AND (
+            e.VisitaId = v.VisitaId
+            OR (e.VisitaId IS NULL AND e.CodCli = v.CodCli AND e.EnfermeiraCodUsu = v.EnfermeiraCodUsu
+              AND CAST(DATEADD(hour, -3, e.DataHora) AS date) = CAST(DATEADD(hour, -3, v.DataHora) AS date))
+          )
+        ORDER BY CASE WHEN e.VisitaId = v.VisitaId THEN 0 ELSE 1 END, e.DataHora DESC
       ) ev
       ${whereClause}
       ORDER BY v.DataHora DESC, v.VisitaId DESC

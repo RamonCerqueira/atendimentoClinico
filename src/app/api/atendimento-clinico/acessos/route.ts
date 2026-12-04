@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@/generated/client'
 import { isOtavio } from '@/lib/auth'
+import { invalidateClinicalAccessCache } from '@/lib/activeAccessCache'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { hasPrivilegedAccess, isOtavioRequest, requireClinicalAccess } from '@/lib/profileAccess'
@@ -268,6 +269,7 @@ export async function POST(request: NextRequest) {
           VALUES (${actorId}, ${finalHabilitada ? 'ACESSO_HABILITADO' : 'ACESSO_REVOGADO'}, N'ACESSO', ${String(codUsuInput)}, ${codCliInput}, ${detalhes})
         `
       })
+      invalidateClinicalAccessCache(codUsuInput)
 
       return NextResponse.json({
         sucesso: true,

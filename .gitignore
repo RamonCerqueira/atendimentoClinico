@@ -5,6 +5,7 @@ build/
 .env
 .env.local
 .env.*.local
+DEPLOY_VPS_DOCUMENTACAO.md
 *.tsbuildinfo
 *.log
 npm-debug.log*

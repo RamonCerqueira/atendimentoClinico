@@ -18,7 +18,15 @@ export async function ensureAtendimentoClinicoTables() {
           Status NVARCHAR(20) NOT NULL CONSTRAINT DF_AtClinVis_Status DEFAULT N'PENDENTE',
           CriadoEm DATETIME2 NOT NULL CONSTRAINT DF_AtClinVis_CriadoEm DEFAULT SYSUTCDATETIME(),
           IniciadoEm DATETIME2 NULL,
-          FinalizadoEm DATETIME2 NULL
+          FinalizadoEm DATETIME2 NULL,
+          MotivoStatus NVARCHAR(300) NULL,
+          TokenConfirmacao NVARCHAR(64) NULL,
+          RespostaCliente NVARCHAR(30) NULL,
+          RespostaClienteEm DATETIME2 NULL,
+          ConviteWhatsAppEm DATETIME2 NULL,
+          ExcluidoEm DATETIME2 NULL,
+          ExcluidoPor INT NULL,
+          MotivoExclusao NVARCHAR(300) NULL
         );
         CREATE INDEX IX_AtClinVis_DataHora ON AtendimentoClinicoVisita(DataHora, Status);
         CREATE INDEX IX_AtClinVis_CodCli ON AtendimentoClinicoVisita(CodCli, DataHora DESC);
@@ -32,6 +40,9 @@ export async function ensureAtendimentoClinicoTables() {
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'RespostaCliente' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD RespostaCliente NVARCHAR(30) NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'RespostaClienteEm' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD RespostaClienteEm DATETIME2 NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ConviteWhatsAppEm' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD ConviteWhatsAppEm DATETIME2 NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoEm' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD ExcluidoEm DATETIME2 NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoPor' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD ExcluidoPor INT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'MotivoExclusao' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita')) ALTER TABLE AtendimentoClinicoVisita ADD MotivoExclusao NVARCHAR(300) NULL;
       END
       IF OBJECT_ID(N'AtendimentoClinicoEvolucao', N'U') IS NULL
       BEGIN
@@ -47,7 +58,8 @@ export async function ensureAtendimentoClinicoTables() {
           SatisfacaoMonitoramentoSemana TINYINT NULL, SatisfacaoMonitoramentoFimSemana TINYINT NULL,
           SatisfacaoEquipeManha TINYINT NULL, SatisfacaoEquipeTarde TINYINT NULL,
           SatisfacaoMonitoramentoComunicacao TINYINT NULL, SatisfacaoSuporteEnfermagem TINYINT NULL,
-          SatisfacaoCuidadoresDia TINYINT NULL, SatisfacaoCuidadoresNoite TINYINT NULL
+          SatisfacaoCuidadoresDia TINYINT NULL, SatisfacaoCuidadoresNoite TINYINT NULL,
+          ExcluidoEm DATETIME2 NULL, ExcluidoPor INT NULL, MotivoExclusao NVARCHAR(300) NULL
         );
         CREATE INDEX IX_AtClinEvo_CodCli_DataHora ON AtendimentoClinicoEvolucao(CodCli, DataHora DESC);
       END
@@ -60,6 +72,9 @@ export async function ensureAtendimentoClinicoTables() {
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'SatisfacaoSuporteEnfermagem' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD SatisfacaoSuporteEnfermagem TINYINT NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'SatisfacaoCuidadoresDia' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD SatisfacaoCuidadoresDia TINYINT NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'SatisfacaoCuidadoresNoite' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD SatisfacaoCuidadoresNoite TINYINT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoEm' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD ExcluidoEm DATETIME2 NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoPor' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD ExcluidoPor INT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'MotivoExclusao' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD MotivoExclusao NVARCHAR(300) NULL;
       END
       IF OBJECT_ID(N'AtendimentoClinicoPlanoCuidado', N'U') IS NULL
       BEGIN
@@ -100,10 +115,16 @@ export async function ensureAtendimentoClinicoTables() {
           Relato NVARCHAR(MAX) NOT NULL, Conduta NVARCHAR(MAX) NULL, Encaminhamento NVARCHAR(300) NULL,
           Status NVARCHAR(30) NOT NULL CONSTRAINT DF_AtClinInter_Status DEFAULT N'ABERTA',
           DataHora DATETIME2 NOT NULL CONSTRAINT DF_AtClinInter_DataHora DEFAULT SYSUTCDATETIME(),
-          ResolvidaEm DATETIME2 NULL, ResolvidaPor INT NULL
+          ResolvidaEm DATETIME2 NULL, ResolvidaPor INT NULL,
+          ExcluidoEm DATETIME2 NULL, ExcluidoPor INT NULL, MotivoExclusao NVARCHAR(300) NULL
         );
         CREATE INDEX IX_AtClinInter_Paciente_DataHora ON AtendimentoClinicoIntercorrencia(CodCli, DataHora DESC);
         CREATE INDEX IX_AtClinInter_Status_DataHora ON AtendimentoClinicoIntercorrencia(Status, DataHora DESC);
+      END
+      ELSE BEGIN
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoEm' AND Object_ID=Object_ID(N'AtendimentoClinicoIntercorrencia')) ALTER TABLE AtendimentoClinicoIntercorrencia ADD ExcluidoEm DATETIME2 NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoPor' AND Object_ID=Object_ID(N'AtendimentoClinicoIntercorrencia')) ALTER TABLE AtendimentoClinicoIntercorrencia ADD ExcluidoPor INT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'MotivoExclusao' AND Object_ID=Object_ID(N'AtendimentoClinicoIntercorrencia')) ALTER TABLE AtendimentoClinicoIntercorrencia ADD MotivoExclusao NVARCHAR(300) NULL;
       END
       IF OBJECT_ID(N'AtendimentoClinicoAcessoVinculo', N'U') IS NULL
       BEGIN
@@ -122,6 +143,10 @@ export async function ensureAtendimentoClinicoTables() {
       IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'Supervisor' AND Object_ID=Object_ID(N'Senha')) ALTER TABLE Senha ADD Supervisor VARCHAR(1) NULL;
       IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE Name=N'UX_AtClinVis_TokenConfirmacao' AND Object_ID=Object_ID(N'AtendimentoClinicoVisita'))
         CREATE UNIQUE INDEX UX_AtClinVis_TokenConfirmacao ON AtendimentoClinicoVisita(TokenConfirmacao) WHERE TokenConfirmacao IS NOT NULL;
+      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE Name=N'IX_AtClinEvo_VisitaId' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao'))
+        CREATE INDEX IX_AtClinEvo_VisitaId ON AtendimentoClinicoEvolucao(VisitaId) WHERE VisitaId IS NOT NULL;
+      IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE Name=N'IX_AtClinAud_CriadoEm' AND Object_ID=Object_ID(N'AtendimentoClinicoAuditoria'))
+        CREATE INDEX IX_AtClinAud_CriadoEm ON AtendimentoClinicoAuditoria(CriadoEm DESC);
     `)
     ready = true
   })()

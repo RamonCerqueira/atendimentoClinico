@@ -2,26 +2,36 @@ import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { hasPrivilegedAccess, requireClinicalAccess } from '@/lib/profileAccess'
-import { hasScaleForPatientOnDate, isValidDateKey } from '@/lib/clinicalPatientEligibility'
+import { hasPrivilegedAccess, requireActiveClinicalAccess } from '@/lib/profileAccess'
+import { brazilDateKey, hasScaleForPatientOnDate, isValidDateKey } from '@/lib/clinicalPatientEligibility'
+import { brazilDayEndExclusiveUtc, brazilDayStartUtc } from '@/lib/visitScheduleRules'
 import { pickBestVisitPhone } from '@/lib/whatsappInvite'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export async function GET(request: NextRequest) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
 
   try {
     await ensureAtendimentoClinicoTables()
     const userId = Number(request.headers.get('x-user-id'))
     const isAdmin = hasPrivilegedAccess(request)
-    const start = request.nextUrl.searchParams.get('inicio') || new Date().toISOString().slice(0, 10)
+    const start = request.nextUrl.searchParams.get('inicio') || brazilDateKey(new Date())!
     const end = request.nextUrl.searchParams.get('fim') || start
     if (!isValidDateKey(start) || !isValidDateKey(end)) {
       return NextResponse.json({ sucesso: false, mensagem: 'Período de consulta inválido' }, { status: 400 })
     }
+    const startUtc = brazilDayStartUtc(start)
+    const endUtc = brazilDayEndExclusiveUtc(end)
+    if (!startUtc || !endUtc || endUtc.getTime() <= startUtc.getTime()) {
+      return NextResponse.json({ sucesso: false, mensagem: 'Período de consulta inválido' }, { status: 400 })
+    }
+    if (endUtc.getTime() - startUtc.getTime() > 400 * 24 * 60 * 60 * 1000) {
+      return NextResponse.json({ sucesso: false, mensagem: 'O intervalo máximo de consulta da agenda é de 400 dias.' }, { status: 400 })
+    }
+
     const rows = await prisma.$queryRaw<any[]>`
       SELECT v.VisitaId, v.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente,
         c.Endereco, c.Bairro, c.Cidade, c.Tel AS CliTel, c.Tel2 AS CliTel2,
@@ -38,12 +48,16 @@ export async function GET(request: NextRequest) {
       OUTER APPLY (
         SELECT TOP 1 e.EvolucaoId
         FROM AtendimentoClinicoEvolucao e
-        WHERE e.VisitaId = v.VisitaId
-          OR (e.CodCli = v.CodCli AND CAST(DATEADD(hour, -3, e.DataHora) AS date) = CAST(DATEADD(hour, -3, v.DataHora) AS date))
+        WHERE e.ExcluidoEm IS NULL
+          AND (
+            e.VisitaId = v.VisitaId
+            OR (e.VisitaId IS NULL AND e.CodCli = v.CodCli AND CAST(DATEADD(hour, -3, e.DataHora) AS date) = CAST(DATEADD(hour, -3, v.DataHora) AS date))
+          )
         ORDER BY CASE WHEN e.VisitaId = v.VisitaId THEN 0 ELSE 1 END, e.DataHora DESC
       ) evDay
-      WHERE v.DataHora >= CAST(${start} AS date)
-        AND v.DataHora < DATEADD(day, 1, CAST(${end} AS date))
+      WHERE v.ExcluidoEm IS NULL
+        AND v.DataHora >= ${startUtc}
+        AND v.DataHora < ${endUtc}
         AND (${isAdmin ? 1 : 0} = 1 OR v.EnfermeiraCodUsu = ${userId})
       ORDER BY v.DataHora ASC
     `
@@ -98,12 +112,17 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
 
   try {
     await ensureAtendimentoClinicoTables()
-    const body = await request.json()
+    let body: Record<string, any>
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ sucesso: false, mensagem: 'Requisição inválida.' }, { status: 400 })
+    }
     const codCli = Number(body.codCli)
     const userId = Number(request.headers.get('x-user-id'))
     let enfermeiraCodUsu = userId
@@ -119,7 +138,7 @@ export async function POST(request: NextRequest) {
       if (!permittedNurse.length) return NextResponse.json({ sucesso: false, mensagem: 'A profissional selecionada não está habilitada para visitas' }, { status: 400 })
     }
     const dataHora = new Date(body.dataHora)
-    if (!Number.isInteger(codCli) || !Number.isInteger(enfermeiraCodUsu) || !Number.isFinite(dataHora.getTime())) {
+    if (!Number.isInteger(codCli) || codCli < 1 || !Number.isInteger(enfermeiraCodUsu) || !Number.isFinite(dataHora.getTime())) {
       return NextResponse.json({ sucesso: false, mensagem: 'Paciente e data da visita são obrigatórios' }, { status: 400 })
     }
     if (dataHora.getTime() <= Date.now()) return NextResponse.json({ sucesso: false, mensagem: 'Escolha um horário futuro para a visita' }, { status: 400 })
@@ -132,6 +151,7 @@ export async function POST(request: NextRequest) {
       const conflicts = await transaction.$queryRaw<Array<{ VisitaId: number }>>`
         SELECT TOP 1 VisitaId FROM AtendimentoClinicoVisita WITH (UPDLOCK, HOLDLOCK)
         WHERE EnfermeiraCodUsu = ${enfermeiraCodUsu}
+          AND ExcluidoEm IS NULL
           AND Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')
           AND DataHora > DATEADD(second, -5400, ${dataHora}) AND DataHora < DATEADD(second, 5400, ${dataHora})
       `

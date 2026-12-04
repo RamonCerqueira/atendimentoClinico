@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
-import { requireClinicalAccess } from '@/lib/profileAccess'
+import { requireActiveClinicalAccess } from '@/lib/profileAccess'
 import { formatPhoneDisplay, formatPhoneForClientesDb, normalizeBrazilWhatsApp } from '@/lib/whatsappInvite'
 
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
-  const denied = requireClinicalAccess(request)
+  const denied = await requireActiveClinicalAccess(request)
   if (denied) return denied
 
   try {
@@ -16,7 +16,12 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       return NextResponse.json({ sucesso: false, mensagem: 'Cadastro inválido.' }, { status: 400 })
     }
 
-    const body = await request.json()
+    let body: Record<string, unknown>
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ sucesso: false, mensagem: 'Requisição inválida.' }, { status: 400 })
+    }
     const rawPhone = String(body.telefone || '').trim()
     const formattedDb = formatPhoneForClientesDb(rawPhone)
     const waPhone = normalizeBrazilWhatsApp(rawPhone)
@@ -27,11 +32,30 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       )
     }
 
-    const existing = await prisma.$queryRaw<Array<{ CodCli: number; Cliente: string | null }>>`
-      SELECT TOP 1 CodCli, Cliente FROM CLIENTEs WHERE CodCli = ${codCli}
+    // Anti-IDOR: permite atualizar apenas cadastros vinculados à rotina clínica
+    // (paciente com escala/visita clínica ou responsável CodCli1 de paciente clínico)
+    const eligible = await prisma.$queryRaw<Array<{ CodCli: number; Cliente: string | null }>>`
+      SELECT TOP 1 c.CodCli, c.Cliente
+      FROM CLIENTEs c
+      WHERE c.CodCli = ${codCli}
+        AND (
+          EXISTS (SELECT 1 FROM Servico s WHERE s.CodCli = c.CodCli)
+          OR EXISTS (SELECT 1 FROM AtendimentoClinicoVisita v WHERE v.CodCli = c.CodCli)
+          OR EXISTS (
+            SELECT 1 FROM CLIENTEs p
+            WHERE p.CodCli1 = c.CodCli
+              AND (
+                EXISTS (SELECT 1 FROM Servico s2 WHERE s2.CodCli = p.CodCli)
+                OR EXISTS (SELECT 1 FROM AtendimentoClinicoVisita v2 WHERE v2.CodCli = p.CodCli)
+              )
+          )
+        )
     `
-    if (!existing.length) {
-      return NextResponse.json({ sucesso: false, mensagem: 'Cadastro não encontrado em CLIENTEs.' }, { status: 404 })
+    if (!eligible.length) {
+      return NextResponse.json(
+        { sucesso: false, mensagem: 'Cadastro não encontrado ou não vinculado a paciente do atendimento clínico.' },
+        { status: 404 },
+      )
     }
 
     await prisma.$transaction(async tx => {

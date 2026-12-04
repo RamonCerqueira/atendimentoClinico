@@ -105,7 +105,7 @@ function VitalTrend({ evolutions }: { evolutions: Evolution[] }) {
 }
 
 export default function PatientWorkspace({ patient, scale, profile, evolutions, form, setForm, saving, draftState, onSave, onToggle, plan, planVersions, planDraft, setPlanDraft, savingPlan, onSavePlan, canDelete = false, onDeleteEvolution, onOpenMedicalRecord }: {
-  patient: Patient | null; scale?: Scale; profile: Profile | null; evolutions: Evolution[]; form: Form; setForm: (form: Form) => void; saving: boolean; draftState: 'clean' | 'loading' | 'saving' | 'saved' | 'error';
+  patient: Patient | null; scale?: Scale; profile: Profile | null; evolutions: Evolution[]; form: Form; setForm: (form: Form) => void; saving: boolean; draftState: 'clean' | 'loading' | 'saving' | 'saved' | 'offline' | 'error';
   onSave: (event: React.FormEvent) => void; onToggle: (field: 'pele' | 'curativos', value: string) => void
   plan: CarePlan | null; planVersions: CarePlan[]; planDraft: CarePlanDraft; setPlanDraft: (draft: CarePlanDraft) => void; savingPlan: boolean; onSavePlan: (event: React.FormEvent) => void
   canDelete?: boolean; onDeleteEvolution?: (evolucaoId: number) => void; onOpenMedicalRecord?: (codCli: number, evolucaoId?: number | null) => void

@@ -19,12 +19,18 @@ function secret() {
   return new TextEncoder().encode(value)
 }
 
-function normalize(value: unknown) {
-  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase()
+function masterUserIds(): number[] {
+  const raw = String(process.env.CLINICAL_MASTER_USER_IDS || '59')
+  const parsed = raw
+    .split(',')
+    .map(part => Number(part.trim()))
+    .filter(id => Number.isInteger(id) && id > 0)
+  return parsed.length ? parsed : [59]
 }
 
 export function isOtavio(actor: Partial<ClinicalActor>) {
-  return Number(actor.id) === 59 || normalize(actor.nome).includes('OTAVIO') || normalize(actor.email).includes('OTAVIO')
+  const id = Number(actor.id)
+  return Number.isInteger(id) && id > 0 && masterUserIds().includes(id)
 }
 
 export function isPrivilegedActor(actor: ClinicalActor) {

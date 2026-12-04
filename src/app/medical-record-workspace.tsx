@@ -349,13 +349,18 @@ export default function MedicalRecordWorkspace({
   }
 
   async function handleDeleteEvolution(evolucaoId: number) {
-    if (!window.confirm('Deseja excluir permanentemente este registro de evolução clínica? Esta ação fica registrada na auditoria.')) return
+    const motivo = window.prompt('Motivo da exclusão desta evolução clínica (opcional — o registro ficará preservado na auditoria):', '')
+    if (motivo === null) return
     setError(''); setNotice('')
     try {
-      const response = await fetch(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/${evolucaoId}`, { method: 'DELETE' })
+      const response = await fetch(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/${evolucaoId}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ motivo: motivo.trim() || undefined }),
+      })
       const res = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(res.mensagem || 'Não foi possível excluir a evolução.')
-      setNotice('Evolução clínica excluída com sucesso.')
+      setNotice('Evolução clínica arquivada na auditoria.')
       await load()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Não foi possível excluir a evolução.')

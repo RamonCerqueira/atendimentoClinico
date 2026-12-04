@@ -138,7 +138,7 @@ export default function AccessWorkspace({ onAccessChanged }: { onAccessChanged?:
       })
       setFormUsuario(row.usuario || '')
       setFormEmail(row.emailAcesso || row.email || '')
-      setFormHabilitada(row.habilitada ? true : true)
+      setFormHabilitada(Boolean(row.habilitada))
       setFormPodeExcluir(row.podeExcluir)
       setChangePassword(false)
       setFormSenha('')

@@ -5418,3 +5418,108 @@ input, select, textarea {
     margin: 0 12px 12px;
   }
 }
+
+/* ==========================================================================
+   Dark Mode Fixes: Página Pública /confirmar/[token] + Prontuário 360° + Offline
+   ========================================================================== */
+.public-confirm-shell {
+  --ink: #1e293b;
+  --muted: #475569;
+  --subtle: #64748b;
+  --line: #e2e8f0;
+  --paper: #f8fafc;
+  --white: #ffffff;
+  color: #1e293b;
+  color-scheme: light;
+}
+.public-btn-calendar {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 10px;
+  border: 1px solid #86efac;
+  background: #ffffff;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .14s ease, background .14s ease;
+}
+.public-btn-calendar:hover {
+  background: #f0fdf4;
+  transform: translateY(-1px);
+}
+.public-btn-contact-wa {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 11px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 6px 16px rgba(22, 163, 74, .22);
+  transition: transform .14s ease, filter .14s ease;
+}
+.public-btn-contact-wa:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.draft-status-chip.offline {
+  background: rgba(217, 119, 6, .14);
+  border-color: rgba(245, 158, 11, .35);
+  color: #b45309;
+}
+:root[data-theme="dark"] .draft-status-chip.offline {
+  background: rgba(245, 158, 11, .16);
+  border-color: rgba(251, 191, 36, .34);
+  color: #fcd34d;
+}
+:root[data-theme="dark"] .record-alert-pill.tone-critical {
+  background: rgba(220, 38, 38, .18);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, .38);
+}
+:root[data-theme="dark"] .record-alert-pill.tone-attention {
+  background: rgba(217, 119, 6, .18);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, .36);
+}
+:root[data-theme="dark"] .record-latest-chip {
+  background: rgba(108, 197, 213, .18);
+  color: #7dd3fc;
+}
+:root[data-theme="dark"] .record-timeline-item.active {
+  background: rgba(224, 66, 140, .14);
+}
+:root[data-theme="dark"] .record-vital-card.tone-normal {
+  background: rgba(34, 197, 94, .10);
+  border-color: rgba(74, 222, 128, .28);
+}
+:root[data-theme="dark"] .record-vital-card.tone-attention {
+  background: rgba(245, 158, 11, .12);
+  border-color: rgba(251, 191, 36, .32);
+}
+:root[data-theme="dark"] .record-vital-card.tone-critical {
+  background: rgba(239, 68, 68, .14);
+  border-color: rgba(248, 113, 113, .36);
+}
+:root[data-theme="dark"] .record-vital-badge.tone-normal {
+  background: rgba(34, 197, 94, .22);
+  color: #86efac;
+}
+:root[data-theme="dark"] .record-vital-badge.tone-attention {
+  background: rgba(245, 158, 11, .22);
+  color: #fcd34d;
+}
+:root[data-theme="dark"] .record-vital-badge.tone-critical {
+  background: rgba(239, 68, 68, .22);
+  color: #fca5a5;
+}

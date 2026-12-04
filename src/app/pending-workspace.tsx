@@ -17,6 +17,7 @@ export type ClinicalNotification = {
   id: string
   visitId: number
   patientId: number
+  nurseId?: number
   patientName: string
   nurseName: string
   dataHora: string

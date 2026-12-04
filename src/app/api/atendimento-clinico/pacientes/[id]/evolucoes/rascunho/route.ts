@@ -14,13 +14,68 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     const codCli = Number(params.id)
     const userId = Number(request.headers.get('x-user-id'))
     const requestedVisit = Number(request.nextUrl.searchParams.get('visitaId'))
+    const requestedNurse = Number(request.nextUrl.searchParams.get('enfermeiraCodUsu'))
+    const isAdmin = hasPrivilegedAccess(request)
     if (!Number.isInteger(codCli) || codCli < 1 || !Number.isInteger(userId)) return NextResponse.json({ sucesso: false, mensagem: 'Paciente inválido' }, { status: 400 })
-    const rows = Number.isInteger(requestedVisit) && requestedVisit > 0
-      ? await prisma.$queryRaw<Array<Record<string, any>>>`SELECT TOP 1 Dados, AtualizadoEm FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId=${requestedVisit}`
-      : await prisma.$queryRaw<Array<Record<string, any>>>`SELECT TOP 1 Dados, AtualizadoEm FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
+    const validVisit = Number.isInteger(requestedVisit) && requestedVisit > 0 ? requestedVisit : null
+    const targetUserId = isAdmin && Number.isInteger(requestedNurse) && requestedNurse > 0 ? requestedNurse : userId
+
+    let rows = validVisit
+      ? await prisma.$queryRaw<Array<Record<string, any>>>`
+          SELECT TOP 1 r.Dados, r.AtualizadoEm, r.VisitaId, r.EnfermeiraCodUsu, s.Usuario AS EnfermeiraNome
+          FROM AtendimentoClinicoRascunho r
+          LEFT JOIN Senha s ON s.CodUsu = r.EnfermeiraCodUsu
+          WHERE r.CodCli=${codCli} AND r.EnfermeiraCodUsu=${targetUserId} AND r.VisitaId=${validVisit}
+        `
+      : await prisma.$queryRaw<Array<Record<string, any>>>`
+          SELECT TOP 1 r.Dados, r.AtualizadoEm, r.VisitaId, r.EnfermeiraCodUsu, s.Usuario AS EnfermeiraNome
+          FROM AtendimentoClinicoRascunho r
+          LEFT JOIN Senha s ON s.CodUsu = r.EnfermeiraCodUsu
+          WHERE r.CodCli=${codCli} AND r.EnfermeiraCodUsu=${targetUserId} AND r.VisitaId IS NULL
+        `
+
+    // Fallback: se não encontrou na chave exata (VisitaId vs NULL ou visita remarcada), busca o rascunho mais recente do mesmo paciente e profissional
+    if (!rows.length) {
+      rows = await prisma.$queryRaw<Array<Record<string, any>>>`
+        SELECT TOP 1 r.Dados, r.AtualizadoEm, r.VisitaId, r.EnfermeiraCodUsu, s.Usuario AS EnfermeiraNome
+        FROM AtendimentoClinicoRascunho r
+        LEFT JOIN Senha s ON s.CodUsu = r.EnfermeiraCodUsu
+        WHERE r.CodCli=${codCli} AND r.EnfermeiraCodUsu=${targetUserId}
+        ORDER BY r.AtualizadoEm DESC
+      `
+    }
+
+    // Fallback para administradores: permite visualizar o rascunho mais recente de outra enfermeira neste paciente
+    if (!rows.length && isAdmin && targetUserId === userId) {
+      rows = validVisit
+        ? await prisma.$queryRaw<Array<Record<string, any>>>`
+            SELECT TOP 1 r.Dados, r.AtualizadoEm, r.VisitaId, r.EnfermeiraCodUsu, s.Usuario AS EnfermeiraNome
+            FROM AtendimentoClinicoRascunho r
+            LEFT JOIN Senha s ON s.CodUsu = r.EnfermeiraCodUsu
+            WHERE r.CodCli=${codCli}
+            ORDER BY CASE WHEN r.VisitaId=${validVisit} THEN 0 ELSE 1 END, r.AtualizadoEm DESC
+          `
+        : await prisma.$queryRaw<Array<Record<string, any>>>`
+            SELECT TOP 1 r.Dados, r.AtualizadoEm, r.VisitaId, r.EnfermeiraCodUsu, s.Usuario AS EnfermeiraNome
+            FROM AtendimentoClinicoRascunho r
+            LEFT JOIN Senha s ON s.CodUsu = r.EnfermeiraCodUsu
+            WHERE r.CodCli=${codCli}
+            ORDER BY r.AtualizadoEm DESC
+          `
+    }
+
     let dados = null
     if (rows[0]?.Dados) { try { dados = JSON.parse(String(rows[0].Dados)) } catch { dados = null } }
-    return NextResponse.json({ sucesso: true, dados, atualizadoEm: rows[0]?.AtualizadoEm || null }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
+    const ownerId = rows[0]?.EnfermeiraCodUsu !== undefined ? Number(rows[0].EnfermeiraCodUsu) : null
+    return NextResponse.json({
+      sucesso: true,
+      dados,
+      atualizadoEm: rows[0]?.AtualizadoEm || null,
+      origemVisitaId: rows[0]?.VisitaId !== undefined && rows[0]?.VisitaId !== null ? Number(rows[0].VisitaId) : null,
+      enfermeiraCodUsu: ownerId,
+      enfermeiraNome: rows[0]?.EnfermeiraNome || null,
+      somenteLeitura: ownerId !== null && ownerId !== userId,
+    }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
   } catch (error) {
     console.error('Falha ao carregar rascunho clínico', error)
     return NextResponse.json({ sucesso: false, mensagem: 'Não foi possível recuperar o rascunho clínico' }, { status: 500 })
@@ -55,7 +110,6 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     }
     const dados = JSON.stringify(body.dados ?? body.form ?? null)
     if (!dados || dados.length > 40000) return NextResponse.json({ sucesso: false, mensagem: 'O rascunho está vazio ou excede o limite permitido' }, { status: 400 })
-
     // Upsert atômico sob lock para evitar erro 500 de chave duplicada em auto-saves simultâneos
     await prisma.$transaction(async tx => {
       const existing = validVisitId
@@ -72,8 +126,10 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       } else {
         await tx.$executeRaw`INSERT INTO AtendimentoClinicoRascunho (CodCli, EnfermeiraCodUsu, VisitaId, Dados) VALUES (${codCli}, ${userId}, ${validVisitId}, ${dados})`
       }
+      if (validVisitId) {
+        await tx.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
+      }
     }, { isolationLevel: 'Serializable' })
-
     return NextResponse.json({ sucesso: true, salvoEm: new Date().toISOString() }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
   } catch (error) {
     console.error('Falha ao persistir rascunho clínico', error)
@@ -93,7 +149,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     }
     const visitId = Number(request.nextUrl.searchParams.get('visitaId'))
     if (Number.isInteger(visitId) && visitId > 0) {
-      await prisma.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId=${visitId}`
+      await prisma.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND (VisitaId=${visitId} OR VisitaId IS NULL)`
     } else {
       await prisma.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
     }

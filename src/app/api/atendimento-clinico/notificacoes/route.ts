@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { hasPrivilegedAccess, requireActiveClinicalAccess } from '@/lib/profileAccess'
 import { brazilDateKey } from '@/lib/clinicalPatientEligibility'
-import { isVisitOverdue, isVisitPastDay } from '@/lib/visitScheduleRules'
+import { isVisitOverdue } from '@/lib/visitScheduleRules'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
     `
 
     const savedDraftsPromise = prisma.$queryRaw<Array<Record<string, any>>>`
-      SELECT TOP 100 r.RascunhoId, r.CodCli, r.VisitaId, r.AtualizadoEm,
+      SELECT TOP 100 r.RascunhoId, r.CodCli, r.VisitaId, r.EnfermeiraCodUsu, r.AtualizadoEm,
         COALESCE(c.Cliente,c.Razao) AS NomePaciente, s.Usuario AS Enfermeira,
         v.Status AS VisitaStatus, v.DataHora AS VisitaDataHora
       FROM AtendimentoClinicoRascunho r
@@ -162,12 +162,11 @@ export async function GET(request: NextRequest) {
           ...common,
           id: `overdue-${visit.VisitaId}`,
           type: 'overdue',
-          title: isVisitPastDay(date, new Date(now)) ? 'Visita não realizada na data' : 'Visita fora do horário',
-          detail: 'Passou do horário limite (tolerância de 2h). Regularize na agenda: remarcar, marcar como não realizada ou cancelar.',
+          title: 'Visita não realizada na data',
+          detail: 'A data agendada já passou. Regularize na agenda: remarcar, marcar como não realizada ou cancelar.',
         }]
       }
       if (visit.Status === 'PENDENTE') return [{ ...common, id: `pending-${visit.VisitaId}`, type: 'confirmation', title: 'Visita aguardando confirmação', detail: 'Confirme ou reorganize esta visita.' }]
-      if (visit.Status === 'EM_ATENDIMENTO' && now - timestamp > 2 * 60 * 60 * 1000 && !visit.EvolucaoId) return [{ ...common, id: `evolution-${visit.VisitaId}`, type: 'evolution', title: 'Evolução clínica pendente', detail: 'O atendimento está em andamento há mais de duas horas e ainda não tem evolução registrada.' }]
       if (visit.Status === 'CONFIRMADA' && timestamp < now && !visit.EvolucaoId) return [{ ...common, id: `evolution-${visit.VisitaId}`, type: 'evolution', title: 'Evolução clínica pendente', detail: 'A visita passou do horário e ainda não tem evolução registrada.' }]
       if (visit.Status === 'CONFIRMADA' && timestamp >= now && timestamp <= upcomingLimit) return [{ ...common, id: `upcoming-${visit.VisitaId}`, type: 'upcoming', title: 'Visita nas próximas 24 horas', detail: 'Confira o horário e os dados do paciente.' }]
       return []
@@ -191,14 +190,15 @@ export async function GET(request: NextRequest) {
       const linkedOverdue = Boolean(draft.VisitaId && draft.VisitaStatus && draft.VisitaDataHora && isVisitOverdue(String(draft.VisitaStatus), draft.VisitaDataHora, new Date(now)))
       return {
         id: `draft-${draft.RascunhoId}`, visitId: Number(draft.VisitaId || 0), patientId: Number(draft.CodCli),
+        nurseId: Number(draft.EnfermeiraCodUsu || 0),
         patientName: draft.NomePaciente || `Paciente ${draft.CodCli}`, nurseName: draft.Enfermeira || 'Equipe clínica',
         dataHora: linkedOverdue ? draft.VisitaDataHora : draft.AtualizadoEm,
         date: brazilDateKey(linkedOverdue ? draft.VisitaDataHora : draft.AtualizadoEm) || new Date(draft.AtualizadoEm).toISOString().slice(0, 10),
         type: 'draft',
         overdueVisit: linkedOverdue,
-        title: linkedOverdue ? 'Rascunho de visita fora do horário' : 'Evolução salva como rascunho',
+        title: linkedOverdue ? 'Rascunho de visita de data anterior' : 'Evolução salva como rascunho',
         detail: linkedOverdue
-          ? 'A visita vinculada passou do horário limite. Regularize o agendamento na agenda antes de registrar nova evolução.'
+          ? 'A visita vinculada é de uma data anterior. Regularize o agendamento na agenda antes de registrar nova evolução.'
           : 'Retome e finalize o registro clínico protegido.',
       }
     })).concat(endingScales.map(scale => ({

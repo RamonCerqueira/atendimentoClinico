@@ -105,11 +105,12 @@ function vitalAlert(key: 'pa' | 'spo2' | 'fc' | 'temperatura' | 'fr' | 'hgt', ra
   }
 }
 
-export default function ClinicalEvolutionForm({ form, setForm, saving, draftState, onSave, onToggle, patientName, patientId, plan, planVersions, planDraft, setPlanDraft, savingPlan, onSavePlan, latestEvolution }: {
+export default function ClinicalEvolutionForm({ form, setForm, saving, draftState, draftOwnerName, onSave, onToggle, patientName, patientId, plan, planVersions, planDraft, setPlanDraft, savingPlan, onSavePlan, latestEvolution }: {
   form: ClinicalForm
   setForm: (form: ClinicalForm) => void
   saving: boolean
   draftState: 'clean' | 'loading' | 'saving' | 'saved' | 'offline' | 'error'
+  draftOwnerName?: string | null
   onSave: (event: React.FormEvent) => void
   onToggle: (field: 'pele' | 'curativos', value: string) => void
   patientName: string
@@ -185,10 +186,10 @@ export default function ClinicalEvolutionForm({ form, setForm, saving, draftStat
 
   const draftLabel =
     draftState === 'saving' ? 'Salvando rascunho…'
-    : draftState === 'saved' ? 'Rascunho protegido salvo'
+    : draftState === 'saved' ? (draftOwnerName ? `Rascunho de ${draftOwnerName}` : 'Rascunho protegido salvo')
     : draftState === 'offline' ? 'Salvo localmente (offline)'
-    : draftState === 'error' ? 'Salvo no aparelho (aguardando conexão)'
-    : 'Rascunho protegido'
+    : draftState === 'error' ? 'Salvo localmente (sem sincronizar)'
+    : 'Rascunho automático'
 
   return <section className="panel evolution-panel">
     <div className="panel-heading evolution-heading flex flex-wrap items-start gap-3 sm:items-center">

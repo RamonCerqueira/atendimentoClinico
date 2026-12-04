@@ -50,7 +50,6 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     }
     const patient = await prisma.$queryRaw<Array<{ CodCli: number }>>`SELECT TOP 1 CodCli FROM CLIENTEs WHERE CodCli = ${codCli}`
     if (!patient.length) return NextResponse.json({ sucesso: false, mensagem: 'Paciente não encontrado' }, { status: 404 })
-
     const value = (key: string, max = 2000) => String(body[key] ?? '').trim().slice(0, max) || null
     const lista = (key: string, maxChars: number) => {
       const items = Array.isArray(body[key])
@@ -103,7 +102,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
           return { errorStatus: 403, errorMessage: 'Você só pode registrar evolução nas suas próprias visitas' }
         }
         if (isVisitOverdue(String(visitRow.Status), visitRow.DataHora)) {
-          return { errorStatus: 400, errorMessage: 'Esta visita passou do horário limite. Remarque, marque como não realizada ou cancele o agendamento antes de registrar.' }
+          return { errorStatus: 400, errorMessage: 'Esta visita é de uma data anterior. Remarque, marque como não realizada ou cancele o agendamento antes de registrar.' }
         }
         if (!['CONFIRMADA', 'EM_ATENDIMENTO'].includes(String(visitRow.Status))) {
           return { errorStatus: 400, errorMessage: 'A visita precisa estar confirmada ou em atendimento' }

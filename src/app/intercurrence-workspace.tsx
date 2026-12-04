@@ -1,12 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, FileText, Plus, Search, ShieldAlert, Trash2, X } from 'lucide-react'
 
 type PatientOption = { id: number; nome?: string; razao?: string; cpf_cnpj?: string | null; bairro?: string; data_nascimento?: string }
-type Incident = { IntercorrenciaId: number; CodCli: number; NomePaciente?: string; Bairro?: string; Enfermeira?: string; Categoria: string; Gravidade: string; Relato: string; Conduta?: string; Encaminhamento?: string; Status: string; DataHora: string; ResolvidaEm?: string | null }
+type Incident = { IntercorrenciaId: number; CodCli: number; NomePaciente?: string; Bairro?: string; Enfermeira?: string; Categoria: string; Gravidade: string; Relato: string; Conduta?: string; Encaminhamento?: string; Comunicados?: string; Desfecho?: string; Status: string; DataHora: string; ResolvidaEm?: string | null }
 const categories = [['QUEDA', 'Queda'], ['ALTERACAO_CLINICA', 'Alteração clínica'], ['MEDICACAO', 'Medicação'], ['LESÃO', 'Lesão'], ['COMPORTAMENTO', 'Comportamento'], ['OUTRA', 'Outra']]
 const severities = [['BAIXA', 'Baixa'], ['MODERADA', 'Moderada'], ['ALTA', 'Alta'], ['CRITICA', 'Crítica']]
+const notifiedOptions = ['Família / Responsável', 'Médico assistente', 'Coordenação Cuida e Amor', 'SAMU / Emergência', 'Equipe de cuidadores']
 const statusTabs = [
   ['ABERTA', 'Abertas'],
   ['EM_ACOMPANHAMENTO', 'Em acompanhamento'],
@@ -21,13 +22,14 @@ async function api(path: string, init?: RequestInit) {
   return result
 }
 
-export default function IntercurrenceWorkspace({ patients, initialPatientId, visitId, canDelete = false }: { patients: PatientOption[]; initialPatientId?: number | null; visitId?: number | null; isAdmin: boolean; canDelete?: boolean }) {
+export default function IntercurrenceWorkspace({ patients, initialPatientId, visitId, canDelete = false, onOpenMedicalRecord }: { patients: PatientOption[]; initialPatientId?: number | null; visitId?: number | null; isAdmin: boolean; canDelete?: boolean; onOpenMedicalRecord?: (codCli: number) => void }) {
   const [items, setItems] = useState<Incident[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
-  const [showForm, setShowForm] = useState(Boolean(initialPatientId))
+  const [severityFilter, setSeverityFilter] = useState('TODAS')
+  const [showForm, setShowForm] = useState(false)
   const [patientId, setPatientId] = useState(initialPatientId ? String(initialPatientId) : '')
   const [patientQuery, setPatientQuery] = useState('')
   const [patientMatchesData, setPatientMatchesData] = useState<PatientOption[]>([])
@@ -41,6 +43,7 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
   const [encaminhamento, setEncaminhamento] = useState('')
   const [saving, setSaving] = useState(false)
   const [statusFilter, setStatusFilter] = useState('ABERTA')
+  const [outcomeModal, setOutcomeModal] = useState<{ item: Incident; targetStatus: 'EM_ACOMPANHAMENTO' | 'RESOLVIDA'; conduta: string; encaminhamento: string; comunicados: string[]; desfecho: string; saving: boolean } | null>(null)
   const patientsRef = useRef(patients)
   patientsRef.current = patients
 
@@ -61,7 +64,6 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
     if (!initialPatientId) return
     setPatientId(String(initialPatientId))
     setSelectedPatientOption(patientsRef.current.find(patient => patient.id === initialPatientId) || null)
-    setShowForm(true)
   }, [initialPatientId])
 
   useEffect(() => {
@@ -84,10 +86,11 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
 
   const visible = useMemo(() => items.filter(item => {
     const statusOk = statusFilter === 'TODAS' || item.Status === statusFilter
+    const sevOk = severityFilter === 'TODAS' || item.Gravidade === severityFilter
     const q = query.trim().toLocaleLowerCase('pt-BR')
-    const queryOk = !q || `${item.NomePaciente || ''} ${item.CodCli} ${item.Categoria} ${item.Gravidade} ${item.Relato}`.toLocaleLowerCase('pt-BR').includes(q)
-    return statusOk && queryOk
-  }), [items, query, statusFilter])
+    const queryOk = !q || `${item.NomePaciente || ''} ${item.CodCli} ${item.Categoria} ${item.Gravidade} ${item.Relato} ${item.Conduta || ''} ${item.Desfecho || ''}`.toLocaleLowerCase('pt-BR').includes(q)
+    return statusOk && sevOk && queryOk
+  }), [items, query, statusFilter, severityFilter])
 
   const openCount = items.filter(i => i.Status === 'ABERTA').length
   const trackingCount = items.filter(i => i.Status === 'EM_ACOMPANHAMENTO').length
@@ -104,13 +107,45 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
     finally { setSaving(false) }
   }
 
-  async function setStatus(item: Incident, status: string) {
+  function openOutcomeModal(item: Incident, targetStatus: 'EM_ACOMPANHAMENTO' | 'RESOLVIDA') {
+    const existingNotified = String(item.Comunicados || '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+    setOutcomeModal({
+      item,
+      targetStatus,
+      conduta: item.Conduta || '',
+      encaminhamento: item.Encaminhamento || '',
+      comunicados: existingNotified,
+      desfecho: item.Desfecho || '',
+      saving: false,
+    })
+  }
+
+  async function submitOutcomeModal(event: React.FormEvent) {
+    event.preventDefault()
+    if (!outcomeModal) return
+    setOutcomeModal(cur => cur ? { ...cur, saving: true } : null)
     setError(''); setNotice('')
     try {
-      await api(`/api/atendimento-clinico/intercorrencias/${item.IntercorrenciaId}`, { method: 'PATCH', body: JSON.stringify({ status }) })
-      setNotice(status === 'RESOLVIDA' ? 'Intercorrência marcada como resolvida.' : 'Acompanhamento atualizado.')
+      await api(`/api/atendimento-clinico/intercorrencias/${outcomeModal.item.IntercorrenciaId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: outcomeModal.targetStatus,
+          conduta: outcomeModal.conduta.trim() || undefined,
+          encaminhamento: outcomeModal.encaminhamento.trim() || undefined,
+          comunicados: outcomeModal.comunicados.join(', ') || undefined,
+          desfecho: outcomeModal.desfecho.trim() || undefined,
+        }),
+      })
+      setNotice(outcomeModal.targetStatus === 'RESOLVIDA' ? 'Intercorrência resolvida com desfecho registrado.' : 'Acompanhamento e conduta atualizados.')
+      setOutcomeModal(null)
       await load()
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar o acompanhamento.') }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar o acompanhamento.')
+      setOutcomeModal(cur => cur ? { ...cur, saving: false } : null)
+    }
   }
 
   async function removeIncident(item: Incident) {
@@ -280,6 +315,15 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
               {label}
             </button>
           ))}
+          <select
+            className="incident-severity-filter"
+            aria-label="Filtrar por gravidade"
+            value={severityFilter}
+            onChange={e => setSeverityFilter(e.target.value)}
+          >
+            <option value="TODAS">Todas gravidades</option>
+            {severities.map(([k, l]) => <option key={k} value={k}>Gravidade: {l}</option>)}
+          </select>
         </div>
       </div>
 
@@ -307,42 +351,109 @@ export default function IntercurrenceWorkspace({ patients, initialPatientId, vis
                   </div>
                   <h3>{item.NomePaciente || `Idoso #${item.CodCli}`} <small>· #{item.CodCli}</small></h3>
                   <p className="incident-relato">{item.Relato}</p>
-                  {(item.Conduta || item.Encaminhamento) && (
+                  {(item.Conduta || item.Encaminhamento || item.Comunicados || item.Desfecho) && (
                     <div className="incident-notes">
                       {item.Conduta && <p><strong>Conduta:</strong> {item.Conduta}</p>}
                       {item.Encaminhamento && <p><strong>Encaminhamento:</strong> {item.Encaminhamento}</p>}
+                      {item.Comunicados && <p><strong>Comunicados:</strong> {item.Comunicados}</p>}
+                      {item.Desfecho && <p><strong>Desfecho:</strong> {item.Desfecho}</p>}
                     </div>
                   )}
                   <p className="incident-meta">
                     Registrado por {item.Enfermeira || 'equipe clínica'}{item.Bairro ? ` · ${item.Bairro}` : ''}
                   </p>
                 </div>
-                {(item.Status !== 'RESOLVIDA' || canDelete) && (
-                  <div className="incident-card-actions">
-                    {item.Status !== 'RESOLVIDA' && (
-                      <>
-                        <button type="button" onClick={() => setStatus(item, item.Status === 'ABERTA' ? 'EM_ACOMPANHAMENTO' : 'RESOLVIDA')} className="secondary small">
-                          {item.Status === 'ABERTA' ? 'Acompanhar' : 'Marcar resolvida'}
-                        </button>
-                        {item.Status === 'ABERTA' && (
-                          <button type="button" onClick={() => setStatus(item, 'RESOLVIDA')} className="primary small">
-                            <Check size={14} />Resolver
-                          </button>
-                        )}
-                      </>
-                    )}
-                    {canDelete && (
-                      <button type="button" onClick={() => void removeIncident(item)} className="danger-ghost-btn" title="Excluir intercorrência">
-                        <Trash2 size={14} />Excluir
+                <div className="incident-card-actions">
+                  {onOpenMedicalRecord && (
+                    <button type="button" className="btn-pastel-confirm small" onClick={() => onOpenMedicalRecord(item.CodCli)}>
+                      <FileText size={13} />Prontuário 360°
+                    </button>
+                  )}
+                  {item.Status !== 'RESOLVIDA' && (
+                    <>
+                      <button type="button" onClick={() => openOutcomeModal(item, item.Status === 'ABERTA' ? 'EM_ACOMPANHAMENTO' : 'RESOLVIDA')} className="secondary small">
+                        {item.Status === 'ABERTA' ? 'Acompanhar' : 'Marcar resolvida'}
                       </button>
-                    )}
-                  </div>
-                )}
+                      {item.Status === 'ABERTA' && (
+                        <button type="button" onClick={() => openOutcomeModal(item, 'RESOLVIDA')} className="primary small">
+                          <Check size={14} />Resolver
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {canDelete && (
+                    <button type="button" onClick={() => void removeIncident(item)} className="danger-ghost-btn" title="Excluir intercorrência">
+                      <Trash2 size={14} />Excluir
+                    </button>
+                  )}
+                </div>
               </article>
             )
           })
         )}
       </section>
+
+      {outcomeModal && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !outcomeModal.saving) setOutcomeModal(null) }}>
+          <section className="booking-modal" role="dialog" aria-modal="true" aria-labelledby="outcome-modal-title">
+            <div className="modal-header">
+              <div>
+                <span className="eyebrow">ACOMPANHAMENTO DE INTERCORRÊNCIA</span>
+                <h2 id="outcome-modal-title">{outcomeModal.targetStatus === 'RESOLVIDA' ? 'Registrar desfecho e resolver' : 'Atualizar acompanhamento'}</h2>
+                <p>{outcomeModal.item.NomePaciente || `Idoso #${outcomeModal.item.CodCli}`} · {outcomeModal.item.Categoria.replaceAll('_', ' ')}</p>
+              </div>
+              <button type="button" className="icon-button" onClick={() => !outcomeModal.saving && setOutcomeModal(null)} aria-label="Fechar"><X size={18} /></button>
+            </div>
+            <form onSubmit={submitOutcomeModal} className="access-modal-form">
+              <div className="regularize-quick-reasons">
+                <span>Quem foi comunicado?</span>
+                <div>
+                  {notifiedOptions.map(person => {
+                    const active = outcomeModal.comunicados.includes(person)
+                    return (
+                      <button
+                        key={person}
+                        type="button"
+                        className={`regularize-chip ${active ? 'active' : ''}`}
+                        onClick={() => setOutcomeModal(cur => cur ? {
+                          ...cur,
+                          comunicados: active ? cur.comunicados.filter(x => x !== person) : [...cur.comunicados, person],
+                        } : null)}
+                      >
+                        {active ? '✓ ' : ''}{person}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <label className="input-field">
+                <span>Conduta atualizada</span>
+                <textarea rows={2} value={outcomeModal.conduta} onChange={e => setOutcomeModal(cur => cur ? { ...cur, conduta: e.target.value } : null)} placeholder="Ações clínicas executadas…" />
+              </label>
+              <label className="input-field">
+                <span>Encaminhamento</span>
+                <input value={outcomeModal.encaminhamento} maxLength={300} onChange={e => setOutcomeModal(cur => cur ? { ...cur, encaminhamento: e.target.value } : null)} placeholder="Ex.: Pronto-socorro, consulta médica, observação domiciliar…" />
+              </label>
+              <label className="input-field">
+                <span>{outcomeModal.targetStatus === 'RESOLVIDA' ? 'Desfecho final *' : 'Evolução do acompanhamento'}</span>
+                <textarea
+                  rows={3}
+                  required={outcomeModal.targetStatus === 'RESOLVIDA'}
+                  value={outcomeModal.desfecho}
+                  onChange={e => setOutcomeModal(cur => cur ? { ...cur, desfecho: e.target.value } : null)}
+                  placeholder="Descreva o quadro atual do paciente e o desfecho da intercorrência…"
+                />
+              </label>
+              <div className="modal-footer">
+                <button type="button" className="secondary" disabled={outcomeModal.saving} onClick={() => setOutcomeModal(null)}>Cancelar</button>
+                <button type="submit" className="primary" disabled={outcomeModal.saving}>
+                  <Check size={16} />{outcomeModal.saving ? 'Salvando…' : outcomeModal.targetStatus === 'RESOLVIDA' ? 'Confirmar resolução' : 'Salvar acompanhamento'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </section>
   )
 }

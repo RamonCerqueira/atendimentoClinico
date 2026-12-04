@@ -78,6 +78,9 @@ export default function VisitCalendar({
   filterValue,
   filterOptions,
   onFilterChange,
+  nurseFilterOptions = [],
+  nurseFilterValue = '',
+  onNurseFilterChange,
   loading,
   loadError,
   onRetry,
@@ -106,6 +109,9 @@ export default function VisitCalendar({
   filterValue: string
   filterOptions: string[]
   onFilterChange: (value: string) => void
+  nurseFilterOptions?: Array<{ id: number; nome: string }>
+  nurseFilterValue?: string
+  onNurseFilterChange?: (value: string) => void
   loading: boolean
   loadError: string
   onRetry: () => void
@@ -315,6 +321,17 @@ export default function VisitCalendar({
               </button>
             ))}
           </div>
+
+          {!loading && !loadError && isAdmin && nurseFilterOptions.length > 0 && onNurseFilterChange && (
+            <label className="calendar-neighborhood-filter">
+              <UserRound size={15} aria-hidden="true" />
+              <span>Enfermeira</span>
+              <select value={nurseFilterValue} onChange={event => onNurseFilterChange(event.target.value)} aria-label="Filtrar visitas do calendário por enfermeira">
+                <option value="">Todas as enfermeiras</option>
+                {nurseFilterOptions.map(nurse => <option value={String(nurse.id)} key={nurse.id}>{nurse.nome}</option>)}
+              </select>
+            </label>
+          )}
 
           {!loading && !loadError && filterOptions.length > 1 && (
             <label className="calendar-neighborhood-filter">

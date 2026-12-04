@@ -25,10 +25,11 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     const codCli = Number(params.id)
     if (!await patientExists(codCli)) return NextResponse.json({ sucesso: false, mensagem: 'Paciente não encontrado' }, { status: 404 })
     const rows = await prisma.$queryRaw<any[]>`
-      SELECT TOP 10 p.PlanoId, p.CodCli, p.Objetivos, p.Cuidados, p.Riscos, p.Contatos, p.RevisarEm, p.CriadoEm,
-        s.Usuario AS Enfermeira
+      SELECT TOP 10 p.PlanoId, p.CodCli, p.Objetivos, p.Cuidados, p.Riscos, p.Contatos, p.RotinaChecklist, p.RevisarEm, p.CriadoEm,
+        COALESCE(NULLIF(LTRIM(RTRIM(v.NomeCompleto)), ''), s.Usuario) AS Enfermeira, v.Coren AS EnfermeiraCoren
       FROM AtendimentoClinicoPlanoCuidado p
       LEFT JOIN Senha s ON s.CodUsu = p.EnfermeiraCodUsu
+      LEFT JOIN AtendimentoClinicoAcessoVinculo v ON v.CodUsu = p.EnfermeiraCodUsu
       WHERE p.CodCli = ${codCli}
       ORDER BY p.CriadoEm DESC, p.PlanoId DESC
     `
@@ -64,14 +65,17 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (body.revisarEm && (!reviewDate || !Number.isFinite(reviewDate.getTime()))) {
       return NextResponse.json({ sucesso: false, mensagem: 'Data de revisão inválida' }, { status: 400 })
     }
+    const rotinaChecklist = body.rotinaChecklist && typeof body.rotinaChecklist === 'object'
+      ? JSON.stringify(body.rotinaChecklist).slice(0, 8000)
+      : null
     const plano = await prisma.$transaction(async tx => {
       const rows = await tx.$queryRaw<any[]>`
         INSERT INTO AtendimentoClinicoPlanoCuidado
-          (CodCli, EnfermeiraCodUsu, Objetivos, Cuidados, Riscos, Contatos, RevisarEm)
+          (CodCli, EnfermeiraCodUsu, Objetivos, Cuidados, Riscos, Contatos, RotinaChecklist, RevisarEm)
         OUTPUT INSERTED.PlanoId, INSERTED.CodCli, INSERTED.Objetivos, INSERTED.Cuidados,
-          INSERTED.Riscos, INSERTED.Contatos, INSERTED.RevisarEm, INSERTED.CriadoEm
+          INSERTED.Riscos, INSERTED.Contatos, INSERTED.RotinaChecklist, INSERTED.RevisarEm, INSERTED.CriadoEm
         VALUES (${codCli}, ${codUsu}, ${field('objetivos', 8000)}, ${field('cuidados', 12000)},
-          ${field('riscos', 8000)}, ${field('contatos', 4000)}, ${reviewDate})
+          ${field('riscos', 8000)}, ${field('contatos', 4000)}, ${rotinaChecklist}, ${reviewDate})
       `
       const inserted = rows[0]!
       await tx.$executeRaw`

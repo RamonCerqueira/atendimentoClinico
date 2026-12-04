@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const rows = await prisma.$queryRaw<Array<Record<string, any>>>`
       SELECT TOP 500 i.IntercorrenciaId, i.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente,
         c.Bairro, c.Cidade, i.VisitaId, i.EnfermeiraCodUsu, s.Usuario AS Enfermeira,
-        i.Categoria, i.Gravidade, i.Relato, i.Conduta, i.Encaminhamento, i.Status,
+        i.Categoria, i.Gravidade, i.Relato, i.Conduta, i.Encaminhamento, i.Comunicados, i.Desfecho, i.Status,
         i.DataHora, i.ResolvidaEm, i.ResolvidaPor
       FROM AtendimentoClinicoIntercorrencia i
       LEFT JOIN CLIENTEs c ON c.CodCli=i.CodCli
@@ -79,10 +79,10 @@ export async function POST(request: NextRequest) {
     }
     const record = await prisma.$transaction(async tx => {
       const rows = await tx.$queryRaw<Array<Record<string, any>>>`
-        INSERT INTO AtendimentoClinicoIntercorrencia (CodCli, VisitaId, EnfermeiraCodUsu, Categoria, Gravidade, Relato, Conduta, Encaminhamento)
+        INSERT INTO AtendimentoClinicoIntercorrencia (CodCli, VisitaId, EnfermeiraCodUsu, Categoria, Gravidade, Relato, Conduta, Encaminhamento, Comunicados)
         OUTPUT INSERTED.IntercorrenciaId, INSERTED.CodCli, INSERTED.VisitaId, INSERTED.EnfermeiraCodUsu, INSERTED.Categoria,
-          INSERTED.Gravidade, INSERTED.Relato, INSERTED.Conduta, INSERTED.Encaminhamento, INSERTED.Status, INSERTED.DataHora
-        VALUES (${codCli}, ${validVisit}, ${userId}, ${categoria}, ${gravidade}, ${relato.slice(0, 10000)}, ${String(body.conduta || '').trim().slice(0, 10000) || null}, ${String(body.encaminhamento || '').trim().slice(0, 300) || null})
+          INSERTED.Gravidade, INSERTED.Relato, INSERTED.Conduta, INSERTED.Encaminhamento, INSERTED.Comunicados, INSERTED.Desfecho, INSERTED.Status, INSERTED.DataHora
+        VALUES (${codCli}, ${validVisit}, ${userId}, ${categoria}, ${gravidade}, ${relato.slice(0, 10000)}, ${String(body.conduta || '').trim().slice(0, 10000) || null}, ${String(body.encaminhamento || '').trim().slice(0, 300) || null}, ${String(body.comunicados || '').trim().slice(0, 300) || null})
       `
       const inserted = rows[0]!
       await tx.$executeRaw`

@@ -9,7 +9,7 @@ import PendingWorkspace, { type ClinicalNotification } from './pending-workspace
 import IntercurrenceWorkspace from './intercurrence-workspace'
 import AccessWorkspace from './access-workspace'
 import MedicalRecordWorkspace from './medical-record-workspace'
-import { type CarePlan, type CarePlanDraft } from './care-plan-workspace'
+import { parseCareRoutine, type CarePlan, type CarePlanDraft } from './care-plan-workspace'
 import { getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, isVisitOverdue } from '@/lib/visitScheduleRules'
 import { buildWhatsAppInviteUrl, formatPhoneForClientesDb, pickBestVisitPhone } from '@/lib/whatsappInvite'
 import WhatsAppIcon from './whatsapp-icon'
@@ -54,7 +54,7 @@ function writeLocalDraft(userId: number | undefined, patientId: number, value: F
 function clearLocalDraft(userId: number | undefined, patientId: number) {
   try { window.localStorage.removeItem(localDraftStorageKey(userId, patientId)) } catch { /* Ignore */ }
 }
-const blankCarePlan: CarePlanDraft = { Objetivos: '', Cuidados: '', Riscos: '', Contatos: '', RevisarEm: '' }
+const blankCarePlan: CarePlanDraft = { Objetivos: '', Cuidados: '', Riscos: '', Contatos: '', RevisarEm: '', RotinaChecklist: {} }
 const menu = [{ key: 'agenda', label: 'Agenda', icon: CalendarDays }, { key: 'pacientes', label: 'Pacientes', icon: UsersRound }, { key: 'pendencias', label: 'Pendências', icon: BellRing }, { key: 'intercorrencias', label: 'Intercorrências', icon: ShieldAlert }]
 const statusLabels: Record<string, string> = { PENDENTE: 'Aguardando confirmação', CONFIRMADA: 'Confirmada', EM_ATENDIMENTO: 'Em atendimento', CANCELADA: 'Cancelada', NAO_REALIZADA: 'Não realizada', REALIZADA: 'Realizada' }
 const quickRegularizeReasons = [
@@ -171,6 +171,7 @@ export default function AtendimentoClinico() {
   const [bookingVisitId, setBookingVisitId] = useState<number | null>(null)
   const [bookingOpen, setBookingOpen] = useState(false)
   const [neighborhoodFilter, setNeighborhoodFilter] = useState('')
+  const [nurseFilter, setNurseFilter] = useState('')
   const [clockNow, setClockNow] = useState(() => new Date())
   const [completedSummary, setCompletedSummary] = useState<{ text: string; phoneWa?: string | null; phoneDisplay?: string | null; recipientName?: string | null } | null>(null)
   const [summaryCopied, setSummaryCopied] = useState(false)
@@ -314,7 +315,7 @@ export default function AtendimentoClinico() {
       setCarePlan(plan)
       setCarePlanPatientId(id)
       setCarePlanVersions(result.versoes || (plan ? [plan] : []))
-      if (plan) setCarePlanDraft({ Objetivos: plan.Objetivos || '', Cuidados: plan.Cuidados || '', Riscos: plan.Riscos || '', Contatos: plan.Contatos || '', RevisarEm: plan.RevisarEm ? String(plan.RevisarEm).slice(0, 10) : '' })
+      if (plan) setCarePlanDraft({ Objetivos: plan.Objetivos || '', Cuidados: plan.Cuidados || '', Riscos: plan.Riscos || '', Contatos: plan.Contatos || '', RevisarEm: plan.RevisarEm ? String(plan.RevisarEm).slice(0, 10) : '', RotinaChecklist: parseCareRoutine(plan.RotinaChecklist) })
     } catch (cause) {
       if (requestId !== carePlanRequestId.current) return
       throw cause
@@ -503,7 +504,11 @@ export default function AtendimentoClinico() {
       setNeighborhoodFilter('')
     }
   }, [neighborhoodFilter, regionOptions, visitsError, visitsLoading])
-  const visibleVisits = useMemo(() => neighborhoodFilter ? visits.filter(visit => neighborhoodKey(visit.Bairro) === neighborhoodKey(neighborhoodFilter)) : visits, [visits, neighborhoodFilter])
+  const visibleVisits = useMemo(() => visits.filter(visit => {
+    const byRegion = !neighborhoodFilter || neighborhoodKey(visit.Bairro) === neighborhoodKey(neighborhoodFilter)
+    const byNurse = !nurseFilter || String(visit.EnfermeiraCodUsu || '') === nurseFilter
+    return byRegion && byNurse
+  }), [visits, neighborhoodFilter, nurseFilter])
   const dayVisits = useMemo(() => visitsLoading || visitsError ? [] : visibleVisits.filter(visit => dayKey(new Date(visit.DataHora)) === selectedDate), [visibleVisits, selectedDate, visitsError, visitsLoading])
   const nextVisit = useMemo(() => visitsLoading || visitsError ? null : visits.filter(visit => dayKey(new Date(visit.DataHora)) === dayKey(clockNow) && ['CONFIRMADA', 'PENDENTE', 'EM_ATENDIMENTO'].includes(visit.Status) && !isVisitOverdue(visit.Status, visit.DataHora, clockNow) && (visit.Status === 'EM_ATENDIMENTO' || new Date(visit.DataHora).getTime() >= clockNow.getTime())).sort((a, b) => +new Date(a.DataHora) - +new Date(b.DataHora))[0] || null, [visits, clockNow, visitsError, visitsLoading])
   const bookingGroups = useMemo(() => {
@@ -1077,7 +1082,7 @@ export default function AtendimentoClinico() {
     event.preventDefault(); if (!patient) return
     setSavingCarePlan(true); setError(''); setNotice('')
     try {
-      const result = await api(`/api/atendimento-clinico/pacientes/${patient.id}/plano`, { method: 'POST', body: JSON.stringify({ objetivos: carePlanDraft.Objetivos, cuidados: carePlanDraft.Cuidados, riscos: carePlanDraft.Riscos, contatos: carePlanDraft.Contatos, revisarEm: carePlanDraft.RevisarEm || null }) })
+      const result = await api(`/api/atendimento-clinico/pacientes/${patient.id}/plano`, { method: 'POST', body: JSON.stringify({ objetivos: carePlanDraft.Objetivos, cuidados: carePlanDraft.Cuidados, riscos: carePlanDraft.Riscos, contatos: carePlanDraft.Contatos, rotinaChecklist: carePlanDraft.RotinaChecklist || {}, revisarEm: carePlanDraft.RevisarEm || null }) })
       setCarePlan(result.plano || null)
       setCarePlanPatientId(patient.id)
       setCarePlanVersions(current => [result.plano, ...current].filter(Boolean).slice(0, 10))
@@ -1114,6 +1119,26 @@ export default function AtendimentoClinico() {
       setError('Não foi possível copiar o resumo. Selecione o texto e copie manualmente.')
     }
   }
+
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search)
+      const rec = Number(params.get('prontuario'))
+      const pat = Number(params.get('paciente'))
+      if (rec > 0) {
+        setRecordPatientId(rec)
+        setRecordEvolutionId(Number(params.get('evolucao')) > 0 ? Number(params.get('evolucao')) : null)
+        setView('prontuario')
+      } else if (pat > 0) {
+        setPatientId(pat)
+        setView('pacientes')
+      } else {
+        setView('agenda')
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1171,6 +1196,9 @@ export default function AtendimentoClinico() {
                 filterValue={neighborhoodFilter}
                 filterOptions={regionOptions}
                 onFilterChange={setNeighborhoodFilter}
+                nurseFilterOptions={nurses}
+                nurseFilterValue={nurseFilter}
+                onNurseFilterChange={setNurseFilter}
                 loading={visitsLoading}
                 loadError={visitsError}
                 onRetry={() => loadVisits().catch(e => setError(e instanceof Error ? e.message : 'Não foi possível atualizar a agenda.'))}
@@ -1246,6 +1274,10 @@ export default function AtendimentoClinico() {
                                     <span className="neighborhood-badge">{neighborhoodLabel(visit.Bairro)}</span>
                                     <span className="visit-meta-item">#{visit.CodCli}</span>
                                     {isAdmin && visit.Enfermeira && <span className="visit-meta-item"><UserRound size={12} />{visit.Enfermeira}</span>}
+                                    {visit.IniciadoEm && visit.FinalizadoEm && (() => {
+                                      const mins = Math.round((new Date(visit.FinalizadoEm).getTime() - new Date(visit.IniciadoEm).getTime()) / 60_000)
+                                      return mins > 0 ? <span className="visit-meta-item"><Clock3 size={12} />{mins} min</span> : null
+                                    })()}
                                     {visit.RespostaCliente === 'CONFIRMADA' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-confirmed"><Check size={11} />Confirmada pelo cliente</span>}
                                     {visit.RespostaCliente === 'SOLICITOU_ALTERACAO' && visit.Status === 'CONFIRMADA' && <span className="client-reply-pill is-warning"><AlertTriangle size={11} />Cliente pediu alteração</span>}
                                     {visit.RespostaCliente === 'REJEITADA' && visit.Status === 'CANCELADA' && <span className="client-reply-pill is-rejected"><X size={11} />Recusada pelo cliente</span>}
@@ -1369,7 +1401,7 @@ export default function AtendimentoClinico() {
         />
       )}
       {view === 'pendencias' && <PendingWorkspace items={notifications} isAdmin={isAdmin} onOpen={openNotification} />}
-      {view === 'intercorrencias' && <IntercurrenceWorkspace patients={patients} initialPatientId={patient?.id} visitId={activeVisitId} isAdmin={isAdmin} canDelete={canDeleteRecords} />}
+      {view === 'intercorrencias' && <IntercurrenceWorkspace patients={patients} initialPatientId={patient?.id} visitId={activeVisitId} isAdmin={isAdmin} canDelete={canDeleteRecords} onOpenMedicalRecord={id => openMedicalRecord(id)} />}
       {view === 'relatorios' && isAdmin && <ReportsWorkspace onOpenMedicalRecord={openMedicalRecord} />}
       {view === 'acessos' && isAdmin && <AccessWorkspace onAccessChanged={() => { void loadVisits().catch(() => undefined) }} />}
       </div>

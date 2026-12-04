@@ -81,9 +81,13 @@ export async function ensureAtendimentoClinicoTables() {
         CREATE TABLE AtendimentoClinicoPlanoCuidado (
           PlanoId INT IDENTITY(1,1) NOT NULL PRIMARY KEY, CodCli INT NOT NULL, EnfermeiraCodUsu INT NOT NULL,
           Objetivos NVARCHAR(MAX) NULL, Cuidados NVARCHAR(MAX) NULL, Riscos NVARCHAR(MAX) NULL, Contatos NVARCHAR(MAX) NULL,
+          RotinaChecklist NVARCHAR(MAX) NULL,
           RevisarEm DATE NULL, CriadoEm DATETIME2 NOT NULL CONSTRAINT DF_AtClinPlano_CriadoEm DEFAULT SYSUTCDATETIME()
         );
         CREATE INDEX IX_AtClinPlano_CodCli_CriadoEm ON AtendimentoClinicoPlanoCuidado(CodCli, CriadoEm DESC);
+      END
+      ELSE BEGIN
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'RotinaChecklist' AND Object_ID=Object_ID(N'AtendimentoClinicoPlanoCuidado')) ALTER TABLE AtendimentoClinicoPlanoCuidado ADD RotinaChecklist NVARCHAR(MAX) NULL;
       END
       IF OBJECT_ID(N'AtendimentoClinicoAuditoria', N'U') IS NULL
       BEGIN
@@ -113,6 +117,7 @@ export async function ensureAtendimentoClinicoTables() {
           IntercorrenciaId INT IDENTITY(1,1) NOT NULL PRIMARY KEY, CodCli INT NOT NULL, VisitaId INT NULL,
           EnfermeiraCodUsu INT NOT NULL, Categoria NVARCHAR(80) NOT NULL, Gravidade NVARCHAR(20) NOT NULL,
           Relato NVARCHAR(MAX) NOT NULL, Conduta NVARCHAR(MAX) NULL, Encaminhamento NVARCHAR(300) NULL,
+          Comunicados NVARCHAR(300) NULL, Desfecho NVARCHAR(MAX) NULL,
           Status NVARCHAR(30) NOT NULL CONSTRAINT DF_AtClinInter_Status DEFAULT N'ABERTA',
           DataHora DATETIME2 NOT NULL CONSTRAINT DF_AtClinInter_DataHora DEFAULT SYSUTCDATETIME(),
           ResolvidaEm DATETIME2 NULL, ResolvidaPor INT NULL,
@@ -125,15 +130,83 @@ export async function ensureAtendimentoClinicoTables() {
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoEm' AND Object_ID=Object_ID(N'AtendimentoClinicoIntercorrencia')) ALTER TABLE AtendimentoClinicoIntercorrencia ADD ExcluidoEm DATETIME2 NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoPor' AND Object_ID=Object_ID(N'AtendimentoClinicoIntercorrencia')) ALTER TABLE AtendimentoClinicoIntercorrencia ADD ExcluidoPor INT NULL;
         IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'MotivoExclusao' AND Object_ID=Object_ID(N'AtendimentoClinicoIntercorrencia')) ALTER TABLE AtendimentoClinicoIntercorrencia ADD MotivoExclusao NVARCHAR(300) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'Comunicados' AND Object_ID=Object_ID(N'AtendimentoClinicoIntercorrencia')) ALTER TABLE AtendimentoClinicoIntercorrencia ADD Comunicados NVARCHAR(300) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'Desfecho' AND Object_ID=Object_ID(N'AtendimentoClinicoIntercorrencia')) ALTER TABLE AtendimentoClinicoIntercorrencia ADD Desfecho NVARCHAR(MAX) NULL;
       END
       IF OBJECT_ID(N'AtendimentoClinicoAcessoVinculo', N'U') IS NULL
       BEGIN
         CREATE TABLE AtendimentoClinicoAcessoVinculo (
           CodUsu INT NOT NULL PRIMARY KEY,
-          CodCli INT NOT NULL,
+          CodCli INT NOT NULL CONSTRAINT DF_AtClinAcessoVinc_CodCli DEFAULT 0,
+          NomeCompleto NVARCHAR(120) NULL,
+          Coren NVARCHAR(40) NULL,
+          CategoriaProfissional NVARCHAR(60) NULL,
           AtualizadoEm DATETIME2 NOT NULL CONSTRAINT DF_AtClinAcessoVinc_At DEFAULT SYSUTCDATETIME()
         );
         CREATE INDEX IX_AtClinAcessoVinc_CodCli ON AtendimentoClinicoAcessoVinculo(CodCli);
+      END
+      ELSE BEGIN
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'NomeCompleto' AND Object_ID=Object_ID(N'AtendimentoClinicoAcessoVinculo')) ALTER TABLE AtendimentoClinicoAcessoVinculo ADD NomeCompleto NVARCHAR(120) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'Coren' AND Object_ID=Object_ID(N'AtendimentoClinicoAcessoVinculo')) ALTER TABLE AtendimentoClinicoAcessoVinculo ADD Coren NVARCHAR(40) NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'CategoriaProfissional' AND Object_ID=Object_ID(N'AtendimentoClinicoAcessoVinculo')) ALTER TABLE AtendimentoClinicoAcessoVinculo ADD CategoriaProfissional NVARCHAR(60) NULL;
+      END
+      IF OBJECT_ID(N'AtendimentoClinicoAnexo', N'U') IS NULL
+      BEGIN
+        CREATE TABLE AtendimentoClinicoAnexo (
+          AnexoId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+          CodCli INT NOT NULL,
+          EvolucaoId INT NULL,
+          IntercorrenciaId INT NULL,
+          EnfermeiraCodUsu INT NOT NULL,
+          Categoria NVARCHAR(40) NOT NULL,
+          Titulo NVARCHAR(160) NULL,
+          Observacao NVARCHAR(500) NULL,
+          MimeType NVARCHAR(80) NOT NULL,
+          TamanhoBytes INT NOT NULL,
+          ConteudoBase64 NVARCHAR(MAX) NOT NULL,
+          CriadoEm DATETIME2 NOT NULL CONSTRAINT DF_AtClinAnexo_CriadoEm DEFAULT SYSUTCDATETIME(),
+          ExcluidoEm DATETIME2 NULL,
+          ExcluidoPor INT NULL,
+          MotivoExclusao NVARCHAR(300) NULL
+        );
+        CREATE INDEX IX_AtClinAnexo_CodCli_CriadoEm ON AtendimentoClinicoAnexo(CodCli, CriadoEm DESC);
+      END
+      IF OBJECT_ID(N'AtendimentoClinicoEscalaGeriatrica', N'U') IS NULL
+      BEGIN
+        CREATE TABLE AtendimentoClinicoEscalaGeriatrica (
+          AvaliacaoId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+          CodCli INT NOT NULL,
+          EnfermeiraCodUsu INT NOT NULL,
+          EvolucaoId INT NULL,
+          Tipo NVARCHAR(30) NOT NULL,
+          Pontuacao INT NOT NULL,
+          Classificacao NVARCHAR(80) NOT NULL,
+          NivelRisco NVARCHAR(20) NOT NULL,
+          RespostasJson NVARCHAR(MAX) NOT NULL,
+          Observacao NVARCHAR(500) NULL,
+          DataHora DATETIME2 NOT NULL CONSTRAINT DF_AtClinEscGer_DataHora DEFAULT SYSUTCDATETIME(),
+          ExcluidoEm DATETIME2 NULL,
+          ExcluidoPor INT NULL
+        );
+        CREATE INDEX IX_AtClinEscGer_CodCli_DataHora ON AtendimentoClinicoEscalaGeriatrica(CodCli, DataHora DESC);
+      END
+      IF OBJECT_ID(N'AtendimentoClinicoMedicamento', N'U') IS NULL
+      BEGIN
+        CREATE TABLE AtendimentoClinicoMedicamento (
+          MedicamentoClinicoId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+          CodCli INT NOT NULL,
+          EnfermeiraCodUsu INT NOT NULL,
+          Nome NVARCHAR(160) NOT NULL,
+          Dose NVARCHAR(80) NULL,
+          Via NVARCHAR(40) NULL,
+          Horarios NVARCHAR(160) NULL,
+          Motivo NVARCHAR(240) NULL,
+          Status NVARCHAR(20) NOT NULL CONSTRAINT DF_AtClinMed_Status DEFAULT N'ATIVO',
+          Observacao NVARCHAR(400) NULL,
+          CriadoEm DATETIME2 NOT NULL CONSTRAINT DF_AtClinMed_CriadoEm DEFAULT SYSUTCDATETIME(),
+          AtualizadoEm DATETIME2 NOT NULL CONSTRAINT DF_AtClinMed_At DEFAULT SYSUTCDATETIME()
+        );
+        CREATE INDEX IX_AtClinMed_CodCli_Status ON AtendimentoClinicoMedicamento(CodCli, Status, AtualizadoEm DESC);
       END
     `)
     await prisma.$executeRawUnsafe(`

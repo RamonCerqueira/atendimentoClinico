@@ -206,7 +206,7 @@ export default function ClinicalEvolutionForm({ form, setForm, saving, draftStat
       </div>
     </div>
       {step === 3 && <div className="evolution-care-plan" role="tabpanel" id="evolution-panel-content" aria-labelledby="evolution-tab-3">
-        <CarePlanWorkspace plan={plan} versions={planVersions} draft={planDraft} setDraft={setPlanDraft} saving={savingPlan} onSave={onSavePlan} />
+        <CarePlanWorkspace plan={plan} versions={planVersions} draft={planDraft} setDraft={setPlanDraft} saving={savingPlan} onSave={onSavePlan} patientName={patientName} />
         {planLeaveWarning && (
           <div className="alert warning" role="alert" style={{ marginTop: 12 }}>
             <AlertTriangle size={16} />

@@ -30,18 +30,29 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const status = String(body.status || current[0].Status).toUpperCase()
     if (!allowed.includes(status)) return NextResponse.json({ sucesso: false, mensagem: 'Status inválido.' }, { status: 400 })
     const conduta = body.conduta === undefined ? null : String(body.conduta || '').trim().slice(0, 10000) || null
+    const encaminhamento = body.encaminhamento === undefined ? null : String(body.encaminhamento || '').trim().slice(0, 300) || null
+    const comunicados = body.comunicados === undefined ? null : String(body.comunicados || '').trim().slice(0, 300) || null
+    const desfecho = body.desfecho === undefined ? null : String(body.desfecho || '').trim().slice(0, 4000) || null
+    const auditDetail = [
+      `Status: ${status}`,
+      comunicados ? `Comunicados: ${comunicados}` : null,
+      desfecho ? `Desfecho: ${desfecho.slice(0, 200)}` : null,
+    ].filter(Boolean).join(' · ').slice(0, 480)
     await prisma.$transaction(async tx => {
       await tx.$executeRaw`
         UPDATE AtendimentoClinicoIntercorrencia
         SET Status=${status},
             Conduta=COALESCE(${conduta}, Conduta),
+            Encaminhamento=COALESCE(${encaminhamento}, Encaminhamento),
+            Comunicados=COALESCE(${comunicados}, Comunicados),
+            Desfecho=COALESCE(${desfecho}, Desfecho),
             ResolvidaEm=CASE WHEN ${status}=N'RESOLVIDA' THEN COALESCE(ResolvidaEm,SYSUTCDATETIME()) ELSE NULL END,
             ResolvidaPor=CASE WHEN ${status}=N'RESOLVIDA' THEN ${userId} ELSE NULL END
         WHERE IntercorrenciaId=${id} AND ExcluidoEm IS NULL
       `
       await tx.$executeRaw`
-        INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli)
-        VALUES (${userId}, ${status === 'RESOLVIDA' ? 'INTERCORRENCIA_RESOLVIDA' : 'INTERCORRENCIA_ATUALIZADA'}, N'INTERCORRENCIA', ${String(id)}, ${Number(current[0]!.CodCli)})
+        INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
+        VALUES (${userId}, ${status === 'RESOLVIDA' ? 'INTERCORRENCIA_RESOLVIDA' : 'INTERCORRENCIA_ATUALIZADA'}, N'INTERCORRENCIA', ${String(id)}, ${Number(current[0]!.CodCli)}, ${auditDetail})
       `
     })
     return NextResponse.json({ sucesso: true })

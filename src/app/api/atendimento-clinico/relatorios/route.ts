@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
           DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)) -
           CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)), dn.DataNascimento) > CAST(v.DataHora AS date) THEN 1 ELSE 0 END
         END AS Idade,
-        v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.Status, v.MotivoStatus, sc.EscalaId,
+        v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.IniciadoEm, v.FinalizadoEm, v.Status, v.MotivoStatus, sc.EscalaId,
         ev.EvolucaoId, ev.Satisfacao,
         ev.SatisfacaoMonitoramentoComunicacao, ev.SatisfacaoSuporteEnfermagem,
         ev.SatisfacaoCuidadoresDia, ev.SatisfacaoCuidadoresNoite,
@@ -139,11 +139,19 @@ export async function GET(request: NextRequest) {
         if (['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'].includes(status)) return !isVisitOverdue(String(row.Status), row.DataHora, now)
         return true
       })
-      .map(row => ({
-        ...row,
-        StatusEfetivo: getEffectiveVisitStatus(String(row.Status), row.DataHora, now),
-        StatusLabel: getVisitStatusLabel(String(row.Status), row.DataHora, now),
-      }))
+      .map(row => {
+        const inicioMs = row.IniciadoEm ? new Date(row.IniciadoEm).getTime() : Number.NaN
+        const fimMs = row.FinalizadoEm ? new Date(row.FinalizadoEm).getTime() : Number.NaN
+        const duracaoMinutos = Number.isFinite(inicioMs) && Number.isFinite(fimMs) && fimMs >= inicioMs
+          ? Math.max(1, Math.round((fimMs - inicioMs) / 60_000))
+          : null
+        return {
+          ...row,
+          DuracaoMinutos: duracaoMinutos,
+          StatusEfetivo: getEffectiveVisitStatus(String(row.Status), row.DataHora, now),
+          StatusLabel: getVisitStatusLabel(String(row.Status), row.DataHora, now),
+        }
+      })
     const enfermeiras = await prisma.$queryRaw<Array<{ CodUsu: number; Usuario: string | null }>>`
       SELECT CodUsu, Usuario FROM Senha
       WHERE (UPPER(LTRIM(RTRIM(ISNULL(Op106, '')))) = 'X' OR AtendimentoClinico = 1)
@@ -215,6 +223,8 @@ export async function GET(request: NextRequest) {
     const missedTotalCount = overdueCount + explicitlyMissedCount
     const cancelledCount = visits.filter(row => row.Status === 'CANCELADA').length
     const plannedCount = visits.length - cancelledCount
+    const durations = visits.map(row => row.DuracaoMinutos).filter((v): v is number => typeof v === 'number' && v > 0)
+    const duracaoMediaMinutos = durations.length ? Math.round(durations.reduce((s, v) => s + v, 0) / durations.length) : null
 
     return NextResponse.json({
       sucesso: true,
@@ -230,6 +240,7 @@ export async function GET(request: NextRequest) {
         naoRealizadas: explicitlyMissedCount,
         naoRealizadasTotal: missedTotalCount,
         canceladas: cancelledCount,
+        duracaoMediaMinutos,
         taxaRealizacao: plannedCount ? Number((completedCount * 100 / plannedCount).toFixed(1)) : null,
         comSatisfacao: satisfactionCount,
         taxaRespostaSatisfacao: completedCount ? Number((completedSatisfactionCount * 100 / completedCount).toFixed(1)) : null,

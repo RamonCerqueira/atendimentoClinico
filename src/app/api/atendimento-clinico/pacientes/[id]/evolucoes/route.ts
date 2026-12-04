@@ -51,7 +51,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       if (!visitRows.length) return NextResponse.json({ sucesso: false, mensagem: 'A visita selecionada não corresponde a este paciente' }, { status: 400 })
       if (!hasPrivilegedAccess(request) && Number(visitRows[0].EnfermeiraCodUsu) !== userId) return NextResponse.json({ sucesso: false, mensagem: 'Você só pode registrar evolução nas suas próprias visitas' }, { status: 403 })
       if (isVisitOverdue(String(visitRows[0].Status), visitRows[0].DataHora)) {
-        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita passou do horário limite. Remarque, marque como não realizada ou cancele o agendamento antes de registrar.' }, { status: 400 })
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita é de uma data anterior. Remarque, marque como não realizada ou cancele o agendamento antes de registrar.' }, { status: 400 })
       }
       if (!['CONFIRMADA', 'EM_ATENDIMENTO'].includes(String(visitRows[0].Status))) return NextResponse.json({ sucesso: false, mensagem: 'A visita precisa estar confirmada ou em atendimento' }, { status: 400 })
     } else {
@@ -108,7 +108,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
         VALUES (${userId}, N'VISITA_FINALIZADA', N'VISITA', ${String(visitId)}, ${codCli})
       `
       if (Number.isInteger(visitId)) {
-        await tx.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId=${visitId}`
+        await tx.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND (VisitaId=${visitId} OR VisitaId IS NULL)`
       } else {
         await tx.$executeRaw`DELETE FROM AtendimentoClinicoRascunho WHERE CodCli=${codCli} AND EnfermeiraCodUsu=${userId} AND VisitaId IS NULL`
       }

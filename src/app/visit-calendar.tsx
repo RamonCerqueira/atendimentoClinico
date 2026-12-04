@@ -495,7 +495,7 @@ export default function VisitCalendar({
                       </div>
                       <div className="timeline-visit-meta">
                         <span>{visit.Bairro || 'Bairro não informado'} · #{visit.CodCli}{isAdmin && visit.Enfermeira ? ` · ${visit.Enfermeira}` : ''}</span>
-                        {overdue && <span className="overdue-inline-note"><AlertTriangle size={13} />Fora do horário — regularize abaixo</span>}
+                        {overdue && <span className="overdue-inline-note"><AlertTriangle size={13} />Data vencida — regularize abaixo</span>}
                       </div>
                       <div className="timeline-visit-actions">{renderCompactActions(visit)}</div>
                     </article>
@@ -603,7 +603,7 @@ export default function VisitCalendar({
                       {overdue && (
                         <div className="visit-overdue-banner compact">
                           <AlertTriangle size={13} />
-                          <span>Fora do horário — obrigatório remarcar, marcar como não realizada ou cancelar.</span>
+                          <span>Data anterior sem realização — obrigatório remarcar, marcar como não realizada ou cancelar.</span>
                         </div>
                       )}
                     </div>

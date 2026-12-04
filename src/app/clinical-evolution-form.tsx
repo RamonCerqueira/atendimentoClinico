@@ -52,11 +52,12 @@ function ChoiceFieldset({ legend, options, value, onChange, multiple = false }: 
   </fieldset>
 }
 
-export default function ClinicalEvolutionForm({ form, setForm, saving, draftState, onSave, onToggle, patientName, patientId, plan, planVersions, planDraft, setPlanDraft, savingPlan, onSavePlan, latestEvolution }: {
+export default function ClinicalEvolutionForm({ form, setForm, saving, draftState, draftOwnerName, onSave, onToggle, patientName, patientId, plan, planVersions, planDraft, setPlanDraft, savingPlan, onSavePlan, latestEvolution }: {
   form: ClinicalForm
   setForm: (form: ClinicalForm) => void
   saving: boolean
   draftState: 'clean' | 'loading' | 'saving' | 'saved' | 'error'
+  draftOwnerName?: string | null
   onSave: (event: React.FormEvent) => void
   onToggle: (field: 'pele' | 'curativos', value: string) => void
   patientName: string
@@ -125,7 +126,7 @@ export default function ClinicalEvolutionForm({ form, setForm, saving, draftStat
   return <section className="panel evolution-panel">
     <div className="panel-heading evolution-heading flex flex-wrap items-start gap-3 sm:items-center">
       <div><span className="eyebrow">ATENDIMENTO CLÍNICO</span><h2>Nova evolução</h2><p>Registre os achados do atendimento em cinco etapas.</p></div>
-      <div className="evolution-heading-meta"><span className="patient-context"><UserRound size={15} /><span>{patientName}</span><small>#{patientId}</small></span><span className="record-tag"><ShieldCheck size={15} /> Registro clínico</span><span className={`draft-status-chip ${draftState}`} role="status">{draftState === 'saving' ? 'Salvando rascunho…' : draftState === 'saved' ? 'Rascunho protegido salvo' : draftState === 'error' ? 'Falha ao salvar rascunho' : 'Rascunho protegido'}</span><button type="button" className="history-peek-button" disabled={!latestEvolution} onClick={() => setLatestOpen(true)}><History size={15} />{latestEvolution ? 'Ver última evolução' : 'Sem evolução anterior'}</button></div>
+      <div className="evolution-heading-meta"><span className="patient-context"><UserRound size={15} /><span>{patientName}</span><small>#{patientId}</small></span><span className="record-tag"><ShieldCheck size={15} /> Registro clínico</span><span className={`draft-status-chip ${draftState}`} role="status">{draftState === 'saving' ? 'Salvando rascunho…' : draftState === 'saved' ? (draftOwnerName ? `Rascunho de ${draftOwnerName}` : 'Rascunho protegido salvo') : draftState === 'error' ? 'Salvo localmente (sem sincronizar)' : 'Rascunho automático'}</span><button type="button" className="history-peek-button" disabled={!latestEvolution} onClick={() => setLatestOpen(true)}><History size={15} />{latestEvolution ? 'Ver última evolução' : 'Sem evolução anterior'}</button></div>
     </div>
     <div className="evolution-progress" aria-label={`Etapa ${step + 1} de ${steps.length}`}>
       <div className="evolution-progress-copy"><span>PROGRESSO DO REGISTRO</span><strong>Etapa {step + 1} de {steps.length}</strong></div>

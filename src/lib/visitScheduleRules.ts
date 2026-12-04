@@ -1,4 +1,3 @@
-export const VISIT_OVERDUE_GRACE_MS = 2 * 60 * 60 * 1000 // 2 horas de tolerância no mesmo dia
 export const OPEN_VISIT_STATUSES = ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'] as const
 
 const brazilDateFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -22,17 +21,16 @@ export function isVisitPastDay(dataHora: Date | string, now: Date = new Date()):
 }
 
 /**
- * Regra Opção A:
- * Uma visita aberta (PENDENTE, CONFIRMADA ou EM_ATENDIMENTO) está vencida / fora do horário quando:
- *  - A data da visita é anterior ao dia de hoje (não realizada na data), OU
- *  - Passaram mais de 2 horas do horário agendado no mesmo dia sem conclusão.
+ * Regra diária:
+ * Uma visita aberta (PENDENTE, CONFIRMADA ou EM_ATENDIMENTO) está vencida
+ * apenas quando a data da visita é anterior ao dia atual (não realizada na data).
+ * No mesmo dia não há bloqueio por horário.
  */
 export function isVisitOverdue(status: string, dataHora: Date | string, now: Date = new Date()): boolean {
   if (!OPEN_VISIT_STATUSES.includes(status as (typeof OPEN_VISIT_STATUSES)[number])) return false
   const date = dataHora instanceof Date ? dataHora : new Date(dataHora)
   if (Number.isNaN(date.getTime())) return false
-  if (isVisitPastDay(date, now)) return true
-  return now.getTime() - date.getTime() > VISIT_OVERDUE_GRACE_MS
+  return isVisitPastDay(date, now)
 }
 
 export type EffectiveVisitStatus =

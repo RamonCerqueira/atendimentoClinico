@@ -141,7 +141,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       if (!visit) return NextResponse.json({ sucesso: false, mensagem: 'Visita não encontrada' }, { status: 404 })
       if (!hasPrivilegedAccess(request) && Number(visit.EnfermeiraCodUsu) !== userId) return NextResponse.json({ sucesso: false, mensagem: 'Você só pode iniciar suas próprias visitas' }, { status: 403 })
       if (isVisitOverdue(visit.Status, visit.DataHora)) {
-        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita passou do horário limite. É obrigatório remarcar, marcar como não realizada ou cancelar.' }, { status: 400 })
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita é de uma data anterior. É obrigatório remarcar, marcar como não realizada ou cancelar.' }, { status: 400 })
       }
       if (visit.Status !== 'CONFIRMADA') return NextResponse.json({ sucesso: false, mensagem: 'Confirme a visita antes de iniciar o atendimento' }, { status: 400 })
       await prisma.$executeRaw`UPDATE AtendimentoClinicoVisita SET Status = N'EM_ATENDIMENTO', IniciadoEm = SYSUTCDATETIME() WHERE VisitaId = ${id} AND Status = N'CONFIRMADA'`
@@ -166,7 +166,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     }
     if (status === 'CONFIRMADA') {
       if (isVisitOverdue(visit.Status, visit.DataHora)) {
-        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita passou do horário limite. É obrigatório remarcar, marcar como não realizada ou cancelar.' }, { status: 400 })
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita é de uma data anterior. É obrigatório remarcar, marcar como não realizada ou cancelar.' }, { status: 400 })
       }
       if (visit.Status !== 'PENDENTE') {
         return NextResponse.json({ sucesso: false, mensagem: 'Apenas visitas pendentes podem ser confirmadas.' }, { status: 400 })

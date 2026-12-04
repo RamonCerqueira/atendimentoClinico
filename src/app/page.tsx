@@ -24,6 +24,36 @@ type User = { id?: number; nome?: string; email?: string; perfil?: string; role?
 type Form = { pa: string; spo2: string; fc: string; temperatura: string; fr: string; hgt: string; consciencia: string; condicaoGeral: string; pele: string[]; observacoes: string; lpp: string; localizacaoLpp: string; grauLpp: string; curativos: string[]; lesoes: string; satisfacao: string; satisfacaoMonitoramentoComunicacao: number; satisfacaoSuporteEnfermagem: number; satisfacaoCuidadoresDia: number; satisfacaoCuidadoresNoite: number }
 
 const blankForm: Form = { pa: '', spo2: '', fc: '', temperatura: '', fr: '', hgt: '', consciencia: '', condicaoGeral: '', pele: [], observacoes: '', lpp: '', localizacaoLpp: '', grauLpp: '', curativos: [], lesoes: '', satisfacao: '', satisfacaoMonitoramentoComunicacao: 0, satisfacaoSuporteEnfermagem: 0, satisfacaoCuidadoresDia: 0, satisfacaoCuidadoresNoite: 0 }
+
+function hasFormContent(value: Form) {
+  return Object.values(value).some(item => Array.isArray(item) ? item.length > 0 : item !== '' && item !== 0)
+}
+function localDraftStorageKey(userId: number | undefined, patientId: number) {
+  return `cuidaamor-draft:${userId || 'anon'}:${patientId}`
+}
+function readLocalDraft(userId: number | undefined, patientId: number): { form: Form; updatedAt: number; visitId: number | null } | null {
+  try {
+    const raw = window.localStorage.getItem(localDraftStorageKey(userId, patientId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || !parsed.form || typeof parsed.form !== 'object') return null
+    const merged: Form = { ...blankForm, ...parsed.form }
+    if (!hasFormContent(merged)) return null
+    return { form: merged, updatedAt: Number(parsed.updatedAt) || 0, visitId: Number(parsed.visitId) > 0 ? Number(parsed.visitId) : null }
+  } catch { return null }
+}
+function writeLocalDraft(userId: number | undefined, patientId: number, value: Form, visitId: number | null) {
+  try {
+    if (!hasFormContent(value)) {
+      window.localStorage.removeItem(localDraftStorageKey(userId, patientId))
+      return
+    }
+    window.localStorage.setItem(localDraftStorageKey(userId, patientId), JSON.stringify({ form: value, updatedAt: Date.now(), visitId }))
+  } catch { /* Ignore storage quota/privacy mode errors */ }
+}
+function clearLocalDraft(userId: number | undefined, patientId: number) {
+  try { window.localStorage.removeItem(localDraftStorageKey(userId, patientId)) } catch { /* Ignore */ }
+}
 const blankCarePlan: CarePlanDraft = { Objetivos: '', Cuidados: '', Riscos: '', Contatos: '', RevisarEm: '' }
 const menu = [{ key: 'agenda', label: 'Agenda', icon: CalendarDays }, { key: 'pacientes', label: 'Pacientes', icon: UsersRound }, { key: 'pendencias', label: 'Pendências', icon: BellRing }, { key: 'intercorrencias', label: 'Intercorrências', icon: ShieldAlert }]
 const statusLabels: Record<string, string> = { PENDENTE: 'Aguardando confirmação', CONFIRMADA: 'Confirmada', EM_ATENDIMENTO: 'Em atendimento', CANCELADA: 'Cancelada', NAO_REALIZADA: 'Não realizada', REALIZADA: 'Realizada' }
@@ -113,6 +143,9 @@ export default function AtendimentoClinico() {
   const evolutionsRequestId = useRef(0)
   const medicalProfileRequestId = useRef(0)
   const [activeVisitId, setActiveVisitId] = useState<number | null>(null)
+  const [activeDraftNurseId, setActiveDraftNurseId] = useState<number | null>(null)
+  const [draftOwnerName, setDraftOwnerName] = useState<string | null>(null)
+  const draftDirtyRef = useRef(false)
   const currentPatientIdRef = useRef<number | null>(null)
   const [selectedDate, setSelectedDate] = useState(dayKey(new Date()))
   const [calendarMonth, setCalendarMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
@@ -350,46 +383,94 @@ export default function AtendimentoClinico() {
     let current = true
     setDraftReadyKey('')
     setDraftState('loading')
-    const suffix = activeVisitId ? `?visitaId=${activeVisitId}` : ''
+    setDraftOwnerName(null)
+    draftDirtyRef.current = false
+    const params = new URLSearchParams()
+    if (activeVisitId && activeVisitId > 0) params.set('visitaId', String(activeVisitId))
+    if (activeDraftNurseId && activeDraftNurseId > 0) params.set('enfermeiraCodUsu', String(activeDraftNurseId))
+    const suffix = params.toString() ? `?${params.toString()}` : ''
+    const localDraft = readLocalDraft(user?.id, patientId)
     api(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/rascunho${suffix}`)
       .then(result => {
         if (!current) return
-        if (result.dados && typeof result.dados === 'object') {
-          setForm(result.dados as Form)
-          setFormDrafts(existing => ({ ...existing, [`${patientId}:${activeVisitId || 'paciente'}`]: result.dados as Form }))
-          savedDraftKeys.current.add(key)
+        const serverForm = result.dados && typeof result.dados === 'object' ? ({ ...blankForm, ...(result.dados as Partial<Form>) }) : null
+        const serverHasContent = Boolean(serverForm && hasFormContent(serverForm))
+        const serverUpdatedAt = result.atualizadoEm ? new Date(result.atualizadoEm).getTime() : 0
+        const isReadOnlyOtherNurse = Boolean(result.somenteLeitura)
+        if (!isReadOnlyOtherNurse && localDraft && (!serverHasContent || localDraft.updatedAt > serverUpdatedAt + 2000)) {
+          setForm(localDraft.form)
+          setFormDrafts(existing => ({ ...existing, [key]: localDraft.form }))
+          draftDirtyRef.current = true
+          setDraftState('saving')
+        } else if (serverHasContent && serverForm) {
+          setForm(serverForm)
+          setFormDrafts(existing => ({ ...existing, [key]: serverForm }))
+          if (!isReadOnlyOtherNurse) {
+            savedDraftKeys.current.add(key)
+            writeLocalDraft(user?.id, patientId, serverForm, activeVisitId)
+          }
+          setDraftOwnerName(isReadOnlyOtherNurse ? (result.enfermeiraNome || 'Outra profissional') : null)
           setDraftState('saved')
-        } else setDraftState('clean')
+        } else {
+          setForm(blankForm)
+          setDraftState('clean')
+        }
       })
-      .catch(() => { if (current) setDraftState('error') })
+      .catch(() => {
+        if (!current) return
+        if (localDraft) {
+          setForm(localDraft.form)
+          setFormDrafts(existing => ({ ...existing, [key]: localDraft.form }))
+          draftDirtyRef.current = true
+        }
+        setDraftState('error')
+      })
       .finally(() => { if (current) setDraftReadyKey(key) })
     return () => { current = false }
-  }, [authenticated, patientId, activeVisitId])
+  }, [authenticated, patientId, activeVisitId, activeDraftNurseId, user?.id])
 
   useEffect(() => {
     if (!authenticated || !patientId) return
     const key = `${patientId}:${activeVisitId || 'paciente'}`
-    if (draftReadyKey !== key || saving) return
-    const hasContent = Object.values(form).some(value => Array.isArray(value) ? value.length > 0 : value !== '' && value !== 0)
+    if (draftReadyKey !== key || saving || !draftDirtyRef.current) return
+    const hasContent = hasFormContent(form)
     const suffix = activeVisitId ? `?visitaId=${activeVisitId}` : ''
     if (!hasContent) {
       setDraftState('clean')
+      draftDirtyRef.current = false
+      clearLocalDraft(user?.id, patientId)
       if (savedDraftKeys.current.has(key)) {
         savedDraftKeys.current.delete(key)
-        void fetch(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/rascunho${suffix}`, { method: 'DELETE' }).catch(() => undefined)
+        void fetch(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/rascunho${suffix}`, { method: 'DELETE', keepalive: true }).catch(() => undefined)
       }
       return
     }
     setDraftState('saving')
-    let cancelled = false
-    const controller = new AbortController()
+    let flushed = false
+    const persistNow = () => {
+      if (flushed) return
+      flushed = true
+      void fetch(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/rascunho`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visitaId: activeVisitId, dados: form }),
+        keepalive: true,
+      }).catch(() => undefined)
+    }
     const timer = window.setTimeout(() => {
-      api(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/rascunho`, { method: 'PUT', body: JSON.stringify({ visitaId: activeVisitId, dados: form }), signal: controller.signal })
-        .then(() => { if (!cancelled) { savedDraftKeys.current.add(key); setDraftState('saved') } })
-        .catch(caught => { if (!cancelled && !(caught instanceof DOMException && caught.name === 'AbortError')) setDraftState('error') })
+      flushed = true
+      api(`/api/atendimento-clinico/pacientes/${patientId}/evolucoes/rascunho`, { method: 'PUT', body: JSON.stringify({ visitaId: activeVisitId, dados: form }) })
+        .then(() => { savedDraftKeys.current.add(key); draftDirtyRef.current = false; setDraftState('saved') })
+        .catch(() => setDraftState('error'))
     }, 900)
-    return () => { cancelled = true; window.clearTimeout(timer); controller.abort() }
-  }, [authenticated, patientId, activeVisitId, form, draftReadyKey, saving])
+    const onBeforeUnload = () => { if (draftDirtyRef.current) persistNow() }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      if (!flushed && draftDirtyRef.current) persistNow()
+    }
+  }, [authenticated, patientId, activeVisitId, form, draftReadyKey, saving, user?.id])
 
   const patient = selectedPatientRecord?.id === patientId ? selectedPatientRecord : patients.find(item => item.id === patientId) || null
   const patientScale: ActiveScale | undefined = patient?.escala_id ? {
@@ -493,8 +574,13 @@ export default function AtendimentoClinico() {
   function updatePatientForm(next: Form | ((current: Form) => Form)) {
     if (saving) return
     const updated = typeof next === 'function' ? next(form) : next
+    draftDirtyRef.current = true
+    setDraftOwnerName(null)
     setForm(updated)
-    if (patientId !== null) setFormDrafts(current => ({ ...current, [`${patientId}:${activeVisitId || 'paciente'}`]: updated }))
+    if (patientId !== null) {
+      setFormDrafts(current => ({ ...current, [`${patientId}:${activeVisitId || 'paciente'}`]: updated }))
+      writeLocalDraft(user?.id, patientId, updated, activeVisitId)
+    }
   }
 
   function openMedicalRecord(codCli: number, evolutionId?: number | null) {
@@ -510,15 +596,18 @@ export default function AtendimentoClinico() {
     window.history.replaceState(null, '', qs)
   }
 
-  function selectPatient(id: number, visitId?: number) {
+  function selectPatient(id: number, visitId?: number, draftNurseId?: number) {
+    const normalizedVisitId = visitId && visitId > 0 ? visitId : null
+    const normalizedNurseId = draftNurseId && draftNurseId > 0 ? draftNurseId : null
     const cached = patientSearchResults.find(item => item.id === id) || patients.find(item => item.id === id)
     setSelectedPatientRecord(cached || null)
     currentPatientIdRef.current = id
-    if (patientId !== id || activeVisitId !== (visitId ?? null)) {
+    if (patientId !== id || activeVisitId !== normalizedVisitId || activeDraftNurseId !== normalizedNurseId) {
       ++evolutionsRequestId.current; ++medicalProfileRequestId.current; ++carePlanRequestId.current
-      setForm(formDrafts[`${id}:${visitId || 'paciente'}`] || blankForm); setEvolutions([]); setEvolutionsPatientId(null); setMedicalProfile(null); setMedicalProfilePatientId(null); setCarePlan(null); setCarePlanPatientId(null); setCarePlanVersions([]); setCarePlanDraft(blankCarePlan)
+      const cachedForm = formDrafts[`${id}:${normalizedVisitId || 'paciente'}`] || formDrafts[`${id}:paciente`]
+      setForm(cachedForm || blankForm); setEvolutions([]); setEvolutionsPatientId(null); setMedicalProfile(null); setMedicalProfilePatientId(null); setCarePlan(null); setCarePlanPatientId(null); setCarePlanVersions([]); setCarePlanDraft(blankCarePlan)
     }
-    setPatientId(id); setActiveVisitId(visitId ?? null); setPatientSearch(''); setActiveSuggestion(0); setView('pacientes'); setNotice(''); setError(''); window.history.replaceState(null, '', `?paciente=${id}`)
+    setPatientId(id); setActiveVisitId(normalizedVisitId); setActiveDraftNurseId(normalizedNurseId); setPatientSearch(''); setActiveSuggestion(0); setView('pacientes'); setNotice(''); setError(''); window.history.replaceState(null, '', `?paciente=${id}`)
     if (!cached) {
       api(`/api/pacientes?data=${dayKey(new Date())}&limit=1&busca=${id}`)
         .then(result => {
@@ -733,7 +822,7 @@ export default function AtendimentoClinico() {
       return
     }
     if (['evolution', 'careplan', 'draft', 'scale'].includes(item.type)) {
-      selectPatient(item.patientId, item.visitId)
+      selectPatient(item.patientId, item.visitId > 0 ? item.visitId : undefined, item.type === 'draft' ? item.nurseId : undefined)
       return
     }
     const date = new Date(`${item.date}T12:00:00`)
@@ -945,8 +1034,12 @@ export default function AtendimentoClinico() {
       }
       const savedKey = `${patient.id}:${visitId || 'paciente'}`
       savedDraftKeys.current.delete(savedKey)
-      setFormDrafts(current => { const next = { ...current }; delete next[savedKey]; return next })
-      if (currentPatientIdRef.current === patient.id) { setForm(blankForm); setActiveVisitId(null) }
+      savedDraftKeys.current.delete(`${patient.id}:paciente`)
+      draftDirtyRef.current = false
+      setDraftOwnerName(null)
+      clearLocalDraft(user?.id, patient.id)
+      setFormDrafts(current => { const next = { ...current }; delete next[savedKey]; delete next[`${patient.id}:paciente`]; return next })
+      if (currentPatientIdRef.current === patient.id) { setForm(blankForm); setActiveVisitId(null); setActiveDraftNurseId(null) }
       await loadEvolutions(patient.id); await loadVisits(); await loadNotifications().catch(() => undefined); setNotice('Evolução salva no prontuário.')
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível salvar a evolução.') } finally { setSaving(false) }
   }
@@ -1111,7 +1204,7 @@ export default function AtendimentoClinico() {
 
                               <div className="visit-card-body">
                                 <div className="visit-card-top">
-                                  <button type="button" className="visit-patient-btn" onClick={() => visit.Status === 'REALIZADA' ? openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId) : selectPatient(visit.CodCli)}>
+                                  <button type="button" className="visit-patient-btn" onClick={() => visit.Status === 'REALIZADA' ? openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId) : selectPatient(visit.CodCli, ['CONFIRMADA', 'EM_ATENDIMENTO'].includes(visit.Status) && !overdue ? visit.VisitaId : undefined)}>
                                     <span>{visit.NomePaciente || `Paciente ${visit.CodCli}`}</span>
                                     <ChevronRight size={15} />
                                   </button>
@@ -1234,7 +1327,7 @@ export default function AtendimentoClinico() {
     </div> : <div className={`directory-prompt ${patient ? 'selected-patient-prompt' : ''}`}>{patient ? <><span className="directory-prompt-label">PACIENTE EM ATENDIMENTO</span><strong>{patient.nome || patient.razao}</strong><span>Ficha #{patient.id}{patient.bairro ? ` · ${patient.bairro}` : ''}</span></> : <><div className="empty-icon"><UsersRound size={21} /></div><strong>Encontre um idoso</strong><span>Digite o nome, bairro ou código no campo acima.</span></>}</div>}
   </div>
 </section>
-        <section className="patient-detail"><PatientWorkspace patient={patient} scale={patientScale} profile={medicalProfilePatientId === patient?.id ? medicalProfile : null} evolutions={evolutionsPatientId === patient?.id ? evolutions : []} form={form} setForm={updatePatientForm} saving={saving} draftState={draftState} onSave={event => saveEvolution(event, activeVisitId || undefined)} onToggle={toggleList} plan={carePlanPatientId === patient?.id ? carePlan : null} planVersions={carePlanPatientId === patient?.id ? carePlanVersions : []} planDraft={carePlanPatientId === patient?.id ? carePlanDraft : blankCarePlan} setPlanDraft={setCarePlanDraft} savingPlan={savingCarePlan} onSavePlan={saveCarePlan} canDelete={canDeleteRecords} onDeleteEvolution={deleteEvolution} onOpenMedicalRecord={openMedicalRecord} /></section>
+        <section className="patient-detail"><PatientWorkspace patient={patient} scale={patientScale} profile={medicalProfilePatientId === patient?.id ? medicalProfile : null} evolutions={evolutionsPatientId === patient?.id ? evolutions : []} form={form} setForm={updatePatientForm} saving={saving} draftState={draftState} draftOwnerName={draftOwnerName} onSave={event => saveEvolution(event, activeVisitId || undefined)} onToggle={toggleList} plan={carePlanPatientId === patient?.id ? carePlan : null} planVersions={carePlanPatientId === patient?.id ? carePlanVersions : []} planDraft={carePlanPatientId === patient?.id ? carePlanDraft : blankCarePlan} setPlanDraft={setCarePlanDraft} savingPlan={savingCarePlan} onSavePlan={saveCarePlan} canDelete={canDeleteRecords} onDeleteEvolution={deleteEvolution} onOpenMedicalRecord={openMedicalRecord} /></section>
       </div>}
       {view === 'prontuario' && recordPatientId && (
         <MedicalRecordWorkspace

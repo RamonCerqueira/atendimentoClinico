@@ -10,6 +10,7 @@
     "build": "npm run prisma:generate && node scripts/run.mjs next build",
     "start": "node scripts/run.mjs next start -p 3002",
     "db:migrate": "node scripts/db-migrate.mjs",
+    "db:backup": "node scripts/db-backup.mjs",
     "prisma:generate": "node scripts/run.mjs prisma generate --schema prisma/schema.prisma"
   },
   "dependencies": {

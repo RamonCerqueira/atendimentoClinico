@@ -82,7 +82,8 @@ export async function GET(request: NextRequest) {
           DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)) -
           CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, dn.DataNascimento, CAST(v.DataHora AS date)), dn.DataNascimento) > CAST(v.DataHora AS date) THEN 1 ELSE 0 END
         END AS Idade,
-        v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.IniciadoEm, v.FinalizadoEm, v.Status, v.MotivoStatus, sc.EscalaId,
+        v.EnfermeiraCodUsu, s.Usuario AS Enfermeira, v.DataHora, v.IniciadoEm, v.FinalizadoEm, v.Status, v.MotivoStatus,
+        v.ConviteWhatsAppEm, v.RespostaCliente, v.RespostaClienteEm, sc.EscalaId,
         ev.EvolucaoId, ev.Satisfacao,
         ev.SatisfacaoMonitoramentoComunicacao, ev.SatisfacaoSuporteEnfermagem,
         ev.SatisfacaoCuidadoresDia, ev.SatisfacaoCuidadoresNoite,
@@ -226,12 +227,143 @@ export async function GET(request: NextRequest) {
     const durations = visits.map(row => row.DuracaoMinutos).filter((v): v is number => typeof v === 'number' && v > 0)
     const duracaoMediaMinutos = durations.length ? Math.round(durations.reduce((s, v) => s + v, 0) / durations.length) : null
 
+    // Produtividade & SLA por enfermeira, por bairro e WhatsApp
+    const nurseProdMap = new Map<number, {
+      enfermeiraId: number; enfermeira: string; total: number; realizadas: number; naoRealizadas: number; canceladas: number
+      durations: number[]; visitasCurtas: number; visitasLongas: number
+      convitesWa: number; confirmadasWa: number; recusadasOuAlteracaoWa: number
+      bairros: Set<string>
+    }>()
+    const hoodProdMap = new Map<string, { bairro: string; total: number; realizadas: number; naoRealizadas: number; durations: number[] }>()
+    let waConvitesTotal = 0
+    let waConfirmadasTotal = 0
+    let waRecusasTotal = 0
+    let waSolicitouAlteracaoTotal = 0
+
+    for (const row of visits) {
+      const nId = Number(row.EnfermeiraCodUsu) || 0
+      const nName = String(row.Enfermeira || `Profissional #${nId}`)
+      const np = nurseProdMap.get(nId) || {
+        enfermeiraId: nId, enfermeira: nName, total: 0, realizadas: 0, naoRealizadas: 0, canceladas: 0,
+        durations: [], visitasCurtas: 0, visitasLongas: 0,
+        convitesWa: 0, confirmadasWa: 0, recusadasOuAlteracaoWa: 0, bairros: new Set<string>(),
+      }
+      np.total += 1
+      if (row.Status === 'REALIZADA') np.realizadas += 1
+      else if (row.Status === 'CANCELADA') np.canceladas += 1
+      else if (isVisitMissedOrOverdue(String(row.Status), row.DataHora, now)) np.naoRealizadas += 1
+      if (typeof row.DuracaoMinutos === 'number' && row.DuracaoMinutos > 0) {
+        np.durations.push(row.DuracaoMinutos)
+        if (row.DuracaoMinutos < 15) np.visitasCurtas += 1
+        if (row.DuracaoMinutos > 120) np.visitasLongas += 1
+      }
+      if (row.ConviteWhatsAppEm) {
+        np.convitesWa += 1
+        waConvitesTotal += 1
+      }
+      const respCli = String(row.RespostaCliente || '').toUpperCase()
+      if (respCli === 'CONFIRMADA') {
+        np.confirmadasWa += 1
+        waConfirmadasTotal += 1
+      } else if (respCli === 'REJEITADA') {
+        np.recusadasOuAlteracaoWa += 1
+        waRecusasTotal += 1
+      } else if (respCli === 'SOLICITOU_ALTERACAO' || respCli === 'ATENDIDA_SOLICITACAO') {
+        np.recusadasOuAlteracaoWa += 1
+        waSolicitouAlteracaoTotal += 1
+      }
+      const hoodLabel = String(row.Bairro || '').trim() || 'Bairro não informado'
+      np.bairros.add(hoodLabel)
+      nurseProdMap.set(nId, np)
+
+      const hp = hoodProdMap.get(hoodLabel) || { bairro: hoodLabel, total: 0, realizadas: 0, naoRealizadas: 0, durations: [] }
+      hp.total += 1
+      if (row.Status === 'REALIZADA') hp.realizadas += 1
+      else if (isVisitMissedOrOverdue(String(row.Status), row.DataHora, now)) hp.naoRealizadas += 1
+      if (typeof row.DuracaoMinutos === 'number' && row.DuracaoMinutos > 0) hp.durations.push(row.DuracaoMinutos)
+      hoodProdMap.set(hoodLabel, hp)
+    }
+
+    const porEnfermeira = Array.from(nurseProdMap.values())
+      .map(item => {
+        const planned = item.total - item.canceladas
+        const mediaMin = item.durations.length ? Math.round(item.durations.reduce((a, b) => a + b, 0) / item.durations.length) : null
+        return {
+          enfermeiraId: item.enfermeiraId,
+          enfermeira: item.enfermeira,
+          total: item.total,
+          realizadas: item.realizadas,
+          naoRealizadas: item.naoRealizadas,
+          canceladas: item.canceladas,
+          taxaRealizacao: planned ? Number((item.realizadas * 100 / planned).toFixed(1)) : null,
+          duracaoMediaMinutos: mediaMin,
+          visitasCurtas: item.visitasCurtas,
+          visitasLongas: item.visitasLongas,
+          convitesWa: item.convitesWa,
+          confirmadasWa: item.confirmadasWa,
+          recusadasOuAlteracaoWa: item.recusadasOuAlteracaoWa,
+          bairrosAtendidos: item.bairros.size,
+        }
+      })
+      .sort((a, b) => b.total - a.total)
+
+    const porBairro = Array.from(hoodProdMap.values())
+      .map(item => ({
+        bairro: item.bairro,
+        total: item.total,
+        realizadas: item.realizadas,
+        naoRealizadas: item.naoRealizadas,
+        taxaRealizacao: item.total ? Number((item.realizadas * 100 / item.total).toFixed(1)) : 0,
+        duracaoMediaMinutos: item.durations.length ? Math.round(item.durations.reduce((a, b) => a + b, 0) / item.durations.length) : null,
+      }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 20)
+
+    const escalasAltoRisco = await prisma.$queryRaw<Array<{
+      CodCli: number; NomePaciente: string | null; Tipo: string; Pontuacao: number; Classificacao: string; NivelRisco: string; DataHora: Date; Enfermeira: string | null
+    }>>`
+      ;WITH Ultimas AS (
+        SELECT e.CodCli, e.Tipo, e.Pontuacao, e.Classificacao, e.NivelRisco, e.DataHora, e.EnfermeiraCodUsu,
+               ROW_NUMBER() OVER (PARTITION BY e.CodCli, e.Tipo ORDER BY e.DataHora DESC, e.AvaliacaoId DESC) AS rn
+        FROM AtendimentoClinicoEscalaGeriatrica e
+        WHERE e.ExcluidoEm IS NULL
+      )
+      SELECT TOP 30 u.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente,
+        u.Tipo, u.Pontuacao, u.Classificacao, u.NivelRisco, u.DataHora, s.Usuario AS Enfermeira
+      FROM Ultimas u
+      LEFT JOIN CLIENTEs c ON c.CodCli = u.CodCli
+      LEFT JOIN Senha s ON s.CodUsu = u.EnfermeiraCodUsu
+      WHERE u.rn = 1 AND UPPER(u.NivelRisco) IN (N'ALTO', N'MODERADO')
+      ORDER BY CASE UPPER(u.NivelRisco) WHEN N'ALTO' THEN 0 ELSE 1 END, u.DataHora DESC
+    `
+
     return NextResponse.json({
       sucesso: true,
       visitas: visits,
       enfermeiras: enfermeiras.map(user => ({ id: user.CodUsu, nome: user.Usuario || `Usuário ${user.CodUsu}` })),
       aderencia,
       alertasSatisfacao: lowSatisfaction,
+      produtividade: {
+        porEnfermeira,
+        porBairro,
+        whatsapp: {
+          convitesEnviados: waConvitesTotal,
+          confirmadas: waConfirmadasTotal,
+          recusadas: waRecusasTotal,
+          solicitacoesAlteracao: waSolicitouAlteracaoTotal,
+          taxaConfirmacao: waConvitesTotal ? Number((waConfirmadasTotal * 100 / waConvitesTotal).toFixed(1)) : null,
+        },
+        escalasAltoRisco: escalasAltoRisco.map(row => ({
+          codCli: Number(row.CodCli),
+          nomePaciente: row.NomePaciente || `Idoso #${row.CodCli}`,
+          tipo: row.Tipo,
+          pontuacao: Number(row.Pontuacao),
+          classificacao: row.Classificacao,
+          nivelRisco: row.NivelRisco,
+          dataHora: row.DataHora,
+          enfermeira: row.Enfermeira || 'Equipe clínica',
+        })),
+      },
       resumo: {
         total: visits.length,
         realizadas: completedCount,

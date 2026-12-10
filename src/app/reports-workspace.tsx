@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, AlertTriangle, Ban, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, HeartHandshake, Printer, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Star, UsersRound } from 'lucide-react'
+import { Activity, AlertTriangle, Ban, BarChart3, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, HeartHandshake, MapPin, MessageSquare, Printer, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Star, UsersRound } from 'lucide-react'
 import AuditWorkspace from './audit-workspace'
 import { getEffectiveVisitStatus, getVisitStatusLabel } from '@/lib/visitScheduleRules'
 
@@ -18,6 +18,16 @@ type ReportData = {
   enfermeiras: { id: number; nome: string }[]
   aderencia?: { mes: string; enfermeiraId: number; enfermeira: string; escalaId: string; previstas: number; realizadas: number; naoRealizadas?: number; emAberto?: number; percentual: number }[]
   alertasSatisfacao?: { VisitaId: number; CodCli: number; NomePaciente?: string; Enfermeira?: string; DataHora: string; menorNota: number }[]
+  produtividade?: {
+    porEnfermeira: Array<{
+      enfermeiraId: number; enfermeira: string; total: number; realizadas: number; naoRealizadas: number; canceladas: number
+      taxaRealizacao: number | null; duracaoMediaMinutos: number | null; visitasCurtas: number; visitasLongas: number
+      convitesWa: number; confirmadasWa: number; recusadasOuAlteracaoWa: number; bairrosAtendidos: number
+    }>
+    porBairro: Array<{ bairro: string; total: number; realizadas: number; naoRealizadas: number; taxaRealizacao: number; duracaoMediaMinutos: number | null }>
+    whatsapp: { convitesEnviados: number; confirmadas: number; recusadas: number; solicitacoesAlteracao: number; taxaConfirmacao: number | null }
+    escalasAltoRisco: Array<{ codCli: number; nomePaciente: string; tipo: string; pontuacao: number; classificacao: string; nivelRisco: string; dataHora: string; enfermeira: string }>
+  }
   resumo: {
     total: number; realizadas: number; pendentes: number; foraDoHorario?: number; naoRealizadas?: number; naoRealizadasTotal?: number; canceladas?: number; duracaoMediaMinutos?: number | null; taxaRealizacao?: number | null
     comSatisfacao: number; taxaRespostaSatisfacao?: number | null
@@ -53,7 +63,7 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
   const [error, setError] = useState('')
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
-  const [section, setSection] = useState<'atendimentos' | 'aderencia' | 'satisfacao' | 'auditoria'>('atendimentos')
+  const [section, setSection] = useState<'atendimentos' | 'aderencia' | 'produtividade' | 'satisfacao' | 'auditoria'>('atendimentos')
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
   const [period, setPeriod] = useState<'mensal' | 'trimestral' | 'anual'>('mensal')
   const [year, setYear] = useState(new Date().getFullYear())
@@ -151,6 +161,22 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
+  const exportProductivityCsv = () => {
+    const rows = data.produtividade?.porEnfermeira || []
+    const headers = ['Enfermeira', 'Total visitas', 'Realizadas', 'Não realizadas/Atraso', 'Canceladas', 'Taxa realização (%)', 'Duração média (min)', 'Bairros atendidos', 'Convites WhatsApp', 'Confirmadas WhatsApp']
+    const lines = rows.map(item => [
+      item.enfermeira, item.total, item.realizadas, item.naoRealizadas, item.canceladas,
+      item.taxaRealizacao === null ? '' : `${item.taxaRealizacao}%`, item.duracaoMediaMinutos ?? '',
+      item.bairrosAtendidos, item.convitesWa, item.confirmadasWa,
+    ])
+    const csv = [headers, ...lines].map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(';')).join('\r\n')
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `produtividade-sla-${filters.dataInicio || 'geral'}.csv`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
   const totalVisitPages = Math.max(1, Math.ceil(data.visitas.length / VISITS_PAGE_SIZE))
   const pagedVisits = data.visitas.slice((visitsPage - 1) * VISITS_PAGE_SIZE, visitsPage * VISITS_PAGE_SIZE)
   const exportSatisfaction = () => {
@@ -185,11 +211,12 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
     <nav className="report-subnav" aria-label="Tipo de relatório">
       <button className={section === 'atendimentos' ? 'active' : ''} onClick={() => setSection('atendimentos')}><CalendarDays size={16} /><span className="subnav-full">Atendimentos</span><span className="subnav-short">Atendimentos</span></button>
       <button className={section === 'aderencia' ? 'active' : ''} onClick={() => setSection('aderencia')}><Activity size={16} /><span className="subnav-full">Aderência</span><span className="subnav-short">Aderência</span></button>
+      <button className={section === 'produtividade' ? 'active' : ''} onClick={() => setSection('produtividade')}><BarChart3 size={16} /><span className="subnav-full">Produtividade & SLA</span><span className="subnav-short">SLA</span></button>
       <button className={section === 'satisfacao' ? 'active' : ''} onClick={() => setSection('satisfacao')}><Star size={16} /><span className="subnav-full">Satisfação</span><span className="subnav-short">Satisfação</span></button>
       <button className={section === 'auditoria' ? 'active' : ''} onClick={() => setSection('auditoria')}><ShieldCheck size={16} /><span className="subnav-full">Auditoria</span><span className="subnav-short">Auditoria</span></button>
     </nav>
 
-    {(section === 'atendimentos' || section === 'aderencia') && <>
+    {(section === 'atendimentos' || section === 'aderencia' || section === 'produtividade') && <>
       <section className="panel report-filters report-filters-compact">
         <div className="report-filter-grid">
           <label className="input-field"><span>Data inicial</span><input type="date" value={filters.dataInicio} onChange={e => setFilters({ ...filters, dataInicio: e.target.value })} /></label>
@@ -220,6 +247,135 @@ export default function ReportsWorkspace({ onOpenMedicalRecord }: { onOpenMedica
     </>}
 
     {section === 'aderencia' && <section className="panel report-table-panel adherence-panel"><div className="report-section-heading"><div><h2>Aderência das visitas por enfermeira e escala</h2><p>Realizadas sobre visitas previstas no recorte aplicado (inclui não realizadas e fora do horário; canceladas ficam fora).</p></div><div className="flex items-center gap-2"><span className="report-count"><Activity size={14} />{data.aderencia?.length || 0} grupos mensais</span><button type="button" className="secondary small" onClick={exportAdherenceCsv} disabled={!(data.aderencia || []).length}><Download size={14} />Exportar CSV</button></div></div><div className="report-table-scroll"><table className="report-table"><thead><tr><th>Mês</th><th>Enfermeira</th><th>Escala</th><th>Previstas</th><th>Realizadas</th><th>Não realiz. / Atraso</th><th>Aderência</th></tr></thead><tbody>{(data.aderencia || []).map((item, index) => <tr key={`${item.mes}-${item.enfermeiraId}-${item.escalaId}-${index}`}><td>{new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(`${item.mes}-01T12:00:00`))}</td><td>{item.enfermeira}</td><td>{item.escalaId === 'Sem escala identificada' ? 'Sem escala identificada' : `#${item.escalaId}`}</td><td>{item.previstas}</td><td>{item.realizadas}</td><td><span className={(item.naoRealizadas || 0) > 0 ? 'adherence-missed' : ''}>{item.naoRealizadas || 0}</span></td><td><strong className="adherence-rate">{item.percentual}%</strong></td></tr>)}{!loading && !(data.aderencia || []).length && <tr><td colSpan={7} className="report-no-results">Não há visitas previstas no recorte selecionado.</td></tr>}</tbody></table></div></section>}
+
+    {section === 'produtividade' && (
+      <div className="sla-report-stack">
+        <div className="report-stats cols-4">
+          <article className="report-stat">
+            <span className="report-stat-icon mint"><MessageSquare size={18} /></span>
+            <div>
+              <small>CONVITES WHATSAPP</small>
+              <strong>{data.produtividade?.whatsapp.convitesEnviados ?? 0}</strong>
+              <span className="report-stat-sub">Taxa confirmação: {data.produtividade?.whatsapp.taxaConfirmacao != null ? `${data.produtividade.whatsapp.taxaConfirmacao}%` : '—'}</span>
+            </div>
+          </article>
+          <article className="report-stat">
+            <span className="report-stat-icon lavender"><HeartHandshake size={18} /></span>
+            <div>
+              <small>CONFIRMADAS PELO LINK</small>
+              <strong>{data.produtividade?.whatsapp.confirmadas ?? 0}</strong>
+              <span className="report-stat-sub">{data.produtividade?.whatsapp.recusadas ?? 0} recusas · {data.produtividade?.whatsapp.solicitacoesAlteracao ?? 0} alterações</span>
+            </div>
+          </article>
+          <article className="report-stat">
+            <span className="report-stat-icon peach"><Clock3 size={18} /></span>
+            <div>
+              <small>DURAÇÃO MÉDIA REAL</small>
+              <strong>{data.resumo.duracaoMediaMinutos ? `${data.resumo.duracaoMediaMinutos} min` : '—'}</strong>
+              <span className="report-stat-sub">Medida entre iniciar e finalizar</span>
+            </div>
+          </article>
+          <article className={`report-stat ${(data.produtividade?.escalasAltoRisco.length || 0) > 0 ? 'is-alert' : ''}`}>
+            <span className="report-stat-icon danger"><AlertTriangle size={18} /></span>
+            <div>
+              <small>ESCALAS EM RISCO</small>
+              <strong>{data.produtividade?.escalasAltoRisco.length ?? 0}</strong>
+              <span className="report-stat-sub">Braden / Morse / Katz / EVA</span>
+            </div>
+          </article>
+        </div>
+
+        <section className="panel report-table-panel">
+          <div className="report-section-heading">
+            <div>
+              <h2>Produtividade e SLA por enfermeira</h2>
+              <p>Volume, taxa de realização, tempo médio em campo, cobertura de bairros e retorno via WhatsApp.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="report-count"><UsersRound size={14} />{data.produtividade?.porEnfermeira.length || 0} profissionais</span>
+              <button type="button" className="secondary small" onClick={exportProductivityCsv} disabled={!(data.produtividade?.porEnfermeira || []).length}><Download size={14} />Exportar CSV</button>
+            </div>
+          </div>
+          <div className="report-table-scroll">
+            <table className="report-table">
+              <thead><tr><th>Enfermeira</th><th>Visitas</th><th>Realizadas</th><th>Atraso / Não real.</th><th>Duração média</th><th>Bairros</th><th>WhatsApp (Conf./Env.)</th></tr></thead>
+              <tbody>
+                {(data.produtividade?.porEnfermeira || []).map(item => (
+                  <tr key={item.enfermeiraId}>
+                    <td><strong>{item.enfermeira}</strong></td>
+                    <td>{item.total}</td>
+                    <td><strong>{item.realizadas}</strong>{item.taxaRealizacao !== null ? <small> ({item.taxaRealizacao}%)</small> : null}</td>
+                    <td><span className={item.naoRealizadas > 0 ? 'adherence-missed' : ''}>{item.naoRealizadas}</span></td>
+                    <td>
+                      {item.duracaoMediaMinutos ? `${item.duracaoMediaMinutos} min` : '—'}
+                      {(item.visitasCurtas > 0 || item.visitasLongas > 0) && (
+                        <small>{item.visitasCurtas > 0 ? `${item.visitasCurtas} <15m` : ''}{item.visitasCurtas > 0 && item.visitasLongas > 0 ? ' · ' : ''}{item.visitasLongas > 0 ? `${item.visitasLongas} >2h` : ''}</small>
+                      )}
+                    </td>
+                    <td>{item.bairrosAtendidos}</td>
+                    <td>{item.confirmadasWa} / {item.convitesWa}{item.recusadasOuAlteracaoWa > 0 ? <small> · {item.recusadasOuAlteracaoWa} ret.</small> : null}</td>
+                  </tr>
+                ))}
+                {!loading && !(data.produtividade?.porEnfermeira || []).length && <tr><td colSpan={7} className="report-no-results">Nenhum dado de produtividade no período.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div className="sla-split-grid">
+          <section className="panel report-table-panel">
+            <div className="report-section-heading">
+              <div><h2><MapPin size={16} /> Cobertura por bairro</h2><p>Top 20 bairros no recorte aplicado.</p></div>
+            </div>
+            <div className="report-table-scroll">
+              <table className="report-table">
+                <thead><tr><th>Bairro</th><th>Visitas</th><th>Realizadas</th><th>Taxa</th><th>Tempo médio</th></tr></thead>
+                <tbody>
+                  {(data.produtividade?.porBairro || []).map(item => (
+                    <tr key={item.bairro}>
+                      <td><strong>{item.bairro}</strong></td>
+                      <td>{item.total}</td>
+                      <td>{item.realizadas}</td>
+                      <td><strong className="adherence-rate">{item.taxaRealizacao}%</strong></td>
+                      <td>{item.duracaoMediaMinutos ? `${item.duracaoMediaMinutos} min` : '—'}</td>
+                    </tr>
+                  ))}
+                  {!loading && !(data.produtividade?.porBairro || []).length && <tr><td colSpan={5} className="report-no-results">Sem visitas distribuídas por bairro.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="panel report-table-panel">
+            <div className="report-section-heading">
+              <div><h2><AlertTriangle size={16} /> Pacientes em risco (Escalas Geriátricas)</h2><p>Última pontuação moderada ou alta em Braden, Morse, Katz ou EVA.</p></div>
+            </div>
+            <div className="report-table-scroll">
+              <table className="report-table">
+                <thead><tr><th>Paciente</th><th>Escala</th><th>Resultado</th><th>Data</th></tr></thead>
+                <tbody>
+                  {(data.produtividade?.escalasAltoRisco || []).map((item, idx) => (
+                    <tr key={`${item.codCli}-${item.tipo}-${idx}`}>
+                      <td>
+                        {onOpenMedicalRecord ? (
+                          <button type="button" className="report-patient-link" onClick={() => onOpenMedicalRecord(item.codCli, null)}>
+                            <strong>{item.nomePaciente}</strong><small>#{item.codCli} · Prontuário</small>
+                          </button>
+                        ) : <><strong>{item.nomePaciente}</strong><small>#{item.codCli}</small></>}
+                      </td>
+                      <td><strong>{item.tipo}</strong><small>{item.pontuacao} pts</small></td>
+                      <td><span className={`report-status ${item.nivelRisco.toUpperCase() === 'ALTO' ? 'cancelada' : 'nao_realizada'}`}>{item.classificacao}</span></td>
+                      <td>{new Date(item.dataHora).toLocaleDateString('pt-BR')}</td>
+                    </tr>
+                  ))}
+                  {!loading && !(data.produtividade?.escalasAltoRisco || []).length && <tr><td colSpan={4} className="report-no-results">Nenhuma escala geriátrica em risco moderado/alto registrada.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+    )}
 
     {section === 'atendimentos' && <section className="panel report-table-panel"><div className="report-section-heading"><div><h2>Visitas encontradas</h2><p>{data.visitas.length} registros com os filtros selecionados.</p></div><span className="report-count"><UsersRound size={15} />{data.visitas.length}</span></div>
       <div className="report-table-scroll"><table className="report-table"><thead><tr><th>Data</th><th>Idoso</th><th>Idade</th><th>Região</th><th>Escala</th><th>Enfermeira</th><th>Status / Duração</th><th>Satisfação</th></tr></thead><tbody>

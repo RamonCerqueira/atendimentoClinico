@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url'
 /** @type {import('next').NextConfig} */
 const projectRoot = path.dirname(fileURLToPath(import.meta.url))
 const homeFilesGlob = `${os.homedir().replaceAll('\\', '/')}/**/*`
+const isWindows = process.platform === 'win32'
 const nextConfig = {
   poweredByHeader: false,
   experimental: {
     outputFileTracingRoot: projectRoot,
-    // Next 14.2 needs this pre-glob ignore for Prisma's dynamic dotenv path.
-    outputFileTracingIgnores: [homeFilesGlob],
+    ...(isWindows
+      ? { outputFileTracingIgnores: [homeFilesGlob] }
+      : { outputFileTracingExcludes: { '*': [homeFilesGlob] } }),
   },
   async headers() {
     return [
@@ -20,7 +22,7 @@ const nextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'Referrer-Policy', value: 'no-referrer' },
-          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self)' },
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self)' },
         ],
       },
     ]

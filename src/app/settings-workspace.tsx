@@ -88,6 +88,7 @@ export default function SettingsWorkspace({
     if (form.exigirEscalaAtiva) count += 1
     if (form.exigirMesmoBairroLote) count += 1
     if (form.bloquearAcaoVisitaDataAnterior) count += 1
+    if (form.restringirPacientesCarteiraEnfermeira) count += 1
     return count
   }, [form])
 
@@ -175,7 +176,7 @@ export default function SettingsWorkspace({
   ]
 
   const agendaLocks: Array<{
-    key: 'bloquearHorarioPassado' | 'exigirEscalaAtiva' | 'exigirMesmoBairroLote' | 'bloquearAcaoVisitaDataAnterior'
+    key: 'bloquearHorarioPassado' | 'exigirEscalaAtiva' | 'exigirMesmoBairroLote' | 'bloquearAcaoVisitaDataAnterior' | 'restringirPacientesCarteiraEnfermeira'
     title: string
     whenOff: string
     whenOn: string
@@ -203,6 +204,12 @@ export default function SettingsWorkspace({
       title: 'Bloquear confirmar ou iniciar visitas de datas anteriores',
       whenOff: 'Liberado: permite confirmar ou iniciar uma visita de dia anterior diretamente na agenda, sem obrigar a remarcar primeiro.',
       whenOn: 'Bloqueado: impede confirmar ou iniciar visitas cuja data já passou, exigindo remarcar, cancelar ou marcar como não realizada antes.',
+    },
+    {
+      key: 'restringirPacientesCarteiraEnfermeira',
+      title: 'Restringir busca de pacientes à carteira da enfermeira',
+      whenOff: 'Liberado: enfermeiras podem pesquisar e atender qualquer idoso ativo no cadastro (útil para coberturas e substituições).',
+      whenOn: 'Bloqueado: enfermeiras visualizam na busca apenas os idosos que possuem visitas vinculadas a elas (administradores sempre veem todos).',
     },
   ]
 

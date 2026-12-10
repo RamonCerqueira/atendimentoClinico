@@ -5,6 +5,7 @@ import { brazilDateKey } from '@/lib/clinicalPatientEligibility'
 import { getVisitEligiblePatients } from '@/lib/patientQueries'
 import { loadScaleCaregiversMap } from '@/lib/scaleCaregivers'
 import { getClinicalSettings } from '@/lib/clinicalSettings'
+import { hasPrivilegedAccess } from '@/lib/profileAccess'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -16,6 +17,8 @@ export async function GET(request: NextRequest) {
   if (!access.active) return NextResponse.json({ sucesso: false, mensagem: 'Acesso clínico revogado.' }, { status: 403 })
   try {
     const settings = await getClinicalSettings()
+    const isAdmin = hasPrivilegedAccess(request)
+    const restrictToNurse = !isAdmin && settings.restringirPacientesCarteiraEnfermeira ? actor.id : null
     const params = request.nextUrl.searchParams
     const requestedDate = params.get('data') || brazilDateKey(new Date())!
     const data = await getVisitEligiblePatients(
@@ -26,6 +29,7 @@ export async function GET(request: NextRequest) {
       params.get('bairroExato') === '1',
       false,
       settings.exigirEscalaAtiva,
+      restrictToNurse,
     )
     const scaleIds = data.map(row => Number(row.escala_id))
     const teamByScale = await loadScaleCaregiversMap(scaleIds)

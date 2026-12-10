@@ -10,6 +10,7 @@ DEPLOY_VPS_DOCUMENTACAO.md
 *.log
 npm-debug.log*
 .artifacts/
+backups/
 test-results/
 playwright-report/
 .DS_Store

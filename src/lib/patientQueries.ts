@@ -9,6 +9,7 @@ export async function getVisitEligiblePatients(
   exactNeighborhood = false,
   allowEmptySearch = false,
   requireActiveScale = true,
+  restrictToNurseCodUsu: number | null = null,
 ) {
   if (!isValidDateKey(dateKey)) throw new Error('A data de referência informada é inválida.')
   const maxLimit = allowEmptySearch ? 500 : 50
@@ -81,6 +82,10 @@ export async function getVisitEligiblePatients(
     WHERE (c.Situacao IS NULL OR LTRIM(RTRIM(c.Situacao)) IN (N'', N'A')) AND c.InativoDesde IS NULL
       AND (UPPER(seg.Segmento) LIKE N'%PACIENTE%' OR UPPER(seg.Segmento) LIKE N'%IDOSO%' OR c.CodSeg = 2)
       AND (${requireActiveScale ? 1 : 0} = 0 OR sc.Pedido IS NOT NULL)
+      AND (${restrictToNurseCodUsu && restrictToNurseCodUsu > 0 ? 1 : 0} = 0 OR EXISTS (
+        SELECT 1 FROM AtendimentoClinicoVisita v
+        WHERE v.CodCli = c.CodCli AND v.EnfermeiraCodUsu = ${restrictToNurseCodUsu || 0} AND v.ExcluidoEm IS NULL
+      ))
       AND (${query} = N'' OR c.Cliente LIKE ${like} OR c.Razao LIKE ${like} OR c.CPF LIKE ${like} OR c.CGC LIKE ${like} OR c.Bairro LIKE ${like}
         OR resp.Cliente LIKE ${like} OR resp.Razao LIKE ${like}
         OR (${byCode ? 1 : 0} = 1 AND c.CodCli = ${byCode ? numeric : 0}))

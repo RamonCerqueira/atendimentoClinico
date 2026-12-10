@@ -10,6 +10,7 @@ export type ClinicalSettings = {
   exigirEscalaAtiva: boolean
   exigirMesmoBairroLote: boolean
   bloquearAcaoVisitaDataAnterior: boolean
+  restringirPacientesCarteiraEnfermeira: boolean
 
   // WhatsApp & página pública de confirmação
   whatsappCentral: string
@@ -44,6 +45,7 @@ export const DEFAULT_CLINICAL_SETTINGS: ClinicalSettings = {
   exigirEscalaAtiva: false,
   exigirMesmoBairroLote: false,
   bloquearAcaoVisitaDataAnterior: false,
+  restringirPacientesCarteiraEnfermeira: false,
 
   whatsappCentral: '',
   mensagemConviteWhatsapp: DEFAULT_WHATSAPP_INVITE_TEMPLATE,
@@ -65,6 +67,7 @@ export const CLINICAL_SETTING_LABELS: Record<keyof ClinicalSettings, string> = {
   exigirEscalaAtiva: 'Exigir escala ativa no SoftCare',
   exigirMesmoBairroLote: 'Restringir lote ao mesmo bairro',
   bloquearAcaoVisitaDataAnterior: 'Bloquear iniciar/confirmar visita vencida',
+  restringirPacientesCarteiraEnfermeira: 'Restringir busca à carteira da enfermeira',
   whatsappCentral: 'WhatsApp da Central Cuida e Amor',
   mensagemConviteWhatsapp: 'Modelo de mensagem WhatsApp',
   duracaoCalendarioMinutos: 'Duração padrão no lembrete (.ics)',
@@ -137,6 +140,7 @@ export function sanitizeSettingsInput(input: Partial<Record<keyof ClinicalSettin
     exigirEscalaAtiva: boolVal(input.exigirEscalaAtiva, base.exigirEscalaAtiva),
     exigirMesmoBairroLote: boolVal(input.exigirMesmoBairroLote, base.exigirMesmoBairroLote),
     bloquearAcaoVisitaDataAnterior: boolVal(input.bloquearAcaoVisitaDataAnterior, base.bloquearAcaoVisitaDataAnterior),
+    restringirPacientesCarteiraEnfermeira: boolVal(input.restringirPacientesCarteiraEnfermeira, base.restringirPacientesCarteiraEnfermeira),
 
     whatsappCentral,
     mensagemConviteWhatsapp,

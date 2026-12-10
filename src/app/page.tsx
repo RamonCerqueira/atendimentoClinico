@@ -15,6 +15,9 @@ import { getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, i
 import { buildWhatsAppInviteUrl, formatPhoneForClientesDb, pickBestVisitPhone } from '@/lib/whatsappInvite'
 import { ClinicalSettings, DEFAULT_CLINICAL_SETTINGS, getEffectiveVisitIntervalMinutes } from '@/lib/clinicalSettingsShared'
 import WhatsAppIcon from './whatsapp-icon'
+import { AgendaModals } from '@/components/agenda-modals'
+import { BrowserAlertsToggle, useBrowserClinicalAlerts } from '@/components/browser-alerts-toggle'
+import { MobileAdminMoreNav } from '@/components/mobile-more-nav'
 
 type Patient = { id: number; responsavel_id?: number; nome?: string; razao?: string; cpf_cnpj?: string | null; data_nascimento?: string; sexo?: string; telefone?: string; celular?: string; endereco?: string; bairro?: string; cidade?: string; segmento?: string; status?: string; responsavel_nome?: string; email?: string; patologias?: string; escala_id?: number | null; escala_inicio?: string | null; escala_fim?: string | null; escala_responsavel?: string | null; escala_contratante?: string | null; escala_cuidadores?: { id: number; nome: string }[] }
 type Visit = { VisitaId: number; CodCli: number; NomePaciente?: string; Endereco?: string; Bairro?: string; Cidade?: string; ResponsavelCodCli?: number | null; ResponsavelNome?: string | null; TelefoneWhatsApp?: string | null; TelefoneExibicao?: string | null; TelefoneOrigem?: 'responsavel' | 'paciente' | null; DataHora: string; Status: string; Enfermeira?: string; EnfermeiraCodUsu?: number; IniciadoEm?: string | null; FinalizadoEm?: string | null; MotivoStatus?: string | null; TokenConfirmacao?: string | null; RespostaCliente?: string | null; RespostaClienteEm?: string | null; ConviteWhatsAppEm?: string | null; EvolucaoNoDiaId?: number | null }
@@ -59,13 +62,6 @@ function clearLocalDraft(userId: number | undefined, patientId: number) {
 const blankCarePlan: CarePlanDraft = { Objetivos: '', Cuidados: '', Riscos: '', Contatos: '', RevisarEm: '', RotinaChecklist: {} }
 const menu = [{ key: 'agenda', label: 'Agenda', icon: CalendarDays }, { key: 'pacientes', label: 'Pacientes', icon: UsersRound }, { key: 'pendencias', label: 'Pendências', icon: BellRing }, { key: 'intercorrencias', label: 'Intercorrências', icon: ShieldAlert }]
 const statusLabels: Record<string, string> = { PENDENTE: 'Aguardando confirmação', CONFIRMADA: 'Confirmada', EM_ATENDIMENTO: 'Em atendimento', CANCELADA: 'Cancelada', NAO_REALIZADA: 'Não realizada', REALIZADA: 'Realizada' }
-const quickRegularizeReasons = [
-  'Paciente ou familiar ausente',
-  'Indisponibilidade da enfermeira',
-  'Solicitação da família',
-  'Paciente hospitalizado',
-  'Horário expirado sem atendimento',
-]
 
 class ApiError extends Error {
   status: number
@@ -152,6 +148,8 @@ export default function AtendimentoClinico() {
   const [nurses, setNurses] = useState<Nurse[]>([])
   const [notifications, setNotifications] = useState<ClinicalNotification[]>([])
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
+  const browserAlerts = useBrowserClinicalAlerts(authenticated, notifications)
   const [evolutions, setEvolutions] = useState<Evolution[]>([])
   const [evolutionsPatientId, setEvolutionsPatientId] = useState<number | null>(null)
   const [medicalProfile, setMedicalProfile] = useState<MedicalProfile | null>(null)
@@ -206,14 +204,14 @@ export default function AtendimentoClinico() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
   const isAdmin = user?.perfil === '3' || ['ADMIN', 'ADM'].includes(String(user?.role || '').toUpperCase())
   const canDeleteRecords = Boolean(user?.podeExcluir || user?.isOtavio)
-  const navigation = isAdmin
+  const adminExtraNavigation = isAdmin
     ? [
-        ...menu,
         { key: 'relatorios', label: 'Relatórios', icon: ClipboardList },
         { key: 'acessos', label: 'Acessos', icon: KeyRound },
         { key: 'configuracoes', label: 'Configurações', icon: Settings },
       ]
-    : menu
+    : []
+  const navigation = isAdmin ? [...menu, ...adminExtraNavigation] : menu
 
   const loadSettings = useCallback(async () => {
     try {
@@ -1256,8 +1254,8 @@ export default function AtendimentoClinico() {
   if (!authenticated) return <main className="login-shell"><section className="login-art"><div className="brand-lockup login-art-brand"><div className="login-art-logo-card"><img src="/logo01.svg" alt="Cuida e Amor" className="login-art-logo-img" /></div><div><strong>Cuida e Amor</strong><span>cuidado que conecta</span></div></div><div className="art-copy"><span className="eyebrow light">ATENDIMENTO CLÍNICO</span><h1>Um cuidado melhor começa com uma boa informação.</h1><p>Agenda, contexto do paciente e evolução clínica em um só lugar.</p></div><div className="art-foot">Cuidado com presença. Informação com propósito.</div><div className="art-orb orb-one" /><div className="art-orb orb-two" /></section><section className="login-panel"><form onSubmit={signIn} className="login-card"><div className="login-card-logo-wrap"><img src="/logo01.svg" alt="Cuida e Amor" className="login-card-logo-img" /></div><span className="eyebrow">ÁREA DA ENFERMAGEM</span><h2>Bem-vinda de volta</h2><p className="muted">Entre com seu acesso do sistema Cuida e Amor.</p>{loginError && <div className="alert error">{loginError}</div>}<label className="field-label" htmlFor="email">E-mail ou usuário</label><input id="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="seu.usuario@cuidaeamor.com.br" required /><label className="field-label" htmlFor="password">Senha</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Digite sua senha" required /><button className="primary wide" disabled={loginBusy}>{loginBusy ? 'Entrando…' : 'Entrar no atendimento'}<ChevronRight size={18} /></button><div className="secure-note"><ShieldCheck size={15} /> Acesso seguro vinculado ao seu usuário Cuida e Amor</div></form><div className="login-help">Precisa de ajuda? Fale com a administração.</div></section></main>
 
   return <main className="app-shell">
-    <aside className="sidebar"><a className="brand-lockup sidebar-brand" href="#agenda" onClick={event => { event.preventDefault(); setView('agenda') }}><div className="sidebar-logo-badge"><img src="/logo01.svg" alt="Cuida e Amor" className="sidebar-logo-img" /></div><div><strong>Cuida e Amor</strong><span>ATENDIMENTO CLÍNICO</span></div></a><div className="side-section-label">ESPAÇO DE TRABALHO</div><nav className="main-nav">{navigation.map(item => { const count = item.key === 'agenda' ? dayVisits.filter(v => v.Status !== 'CANCELADA').length : item.key === 'pendencias' ? notifications.length : 0; return <button key={item.key} className={`nav-item ${view === item.key ? 'active' : ''}`} onClick={() => { setView(item.key as 'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos' | 'configuracoes'); setNotice(''); setError('') }} title={item.label}><span className="nav-icon-box"><item.icon size={19} strokeWidth={1.9} />{count > 0 && <span className="nav-badge-mobile">{count > 99 ? '99+' : count}</span>}</span><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count nav-count-desktop">{count}</span>}</button> })}</nav><div className="sidebar-note"><div className="note-icon"><Activity size={17} /></div><div><strong>Registre cada cuidado</strong><span>O histórico do paciente fica reunido em sua ficha.</span></div></div><div className="side-user"><div className="avatar user-avatar">{initials(user?.nome || 'EN')}</div><div className="side-user-copy"><strong>{user?.nome || 'Equipe clínica'}</strong><span>{isAdmin ? 'Acesso administrativo' : 'Equipe de enfermagem'}</span></div><button className="icon-button signout" title="Sair" onClick={signOut}><LogOut size={17} /></button></div></aside>
-    <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida e Amor" className="topbar-logo-img inline-block" /><span className="hidden sm:inline">Cuida e Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'prontuario' ? 'Prontuário clínico' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'acessos' ? 'Acessos' : view === 'configuracoes' ? 'Configurações' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'overdue' ? <AlertTriangle size={16} /> : item.type === 'client_request' ? <BellRing size={16} /> : item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
+    <aside className="sidebar"><a className="brand-lockup sidebar-brand" href="#agenda" onClick={event => { event.preventDefault(); setView('agenda') }}><div className="sidebar-logo-badge"><img src="/logo01.svg" alt="Cuida e Amor" className="sidebar-logo-img" /></div><div><strong>Cuida e Amor</strong><span>ATENDIMENTO CLÍNICO</span></div></a><div className="side-section-label">ESPAÇO DE TRABALHO</div><nav className="main-nav">{navigation.map(item => { const count = item.key === 'agenda' ? dayVisits.filter(v => v.Status !== 'CANCELADA').length : item.key === 'pendencias' ? notifications.length : 0; const isAdminExtra = adminExtraNavigation.some(extra => extra.key === item.key); return <button key={item.key} className={`nav-item ${view === item.key ? 'active' : ''} ${isAdminExtra ? 'nav-item-admin-extra' : ''}`} onClick={() => { setView(item.key as 'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos' | 'configuracoes'); setMobileMoreOpen(false); setNotice(''); setError('') }} title={item.label}><span className="nav-icon-box"><item.icon size={19} strokeWidth={1.9} />{count > 0 && <span className="nav-badge-mobile">{count > 99 ? '99+' : count}</span>}</span><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count nav-count-desktop">{count}</span>}</button> })}{isAdmin && <MobileAdminMoreNav items={adminExtraNavigation} activeView={view} open={mobileMoreOpen} onToggle={() => setMobileMoreOpen(v => !v)} onSelect={key => { setView(key as 'relatorios' | 'acessos' | 'configuracoes'); setNotice(''); setError('') }} />}</nav><div className="sidebar-note"><div className="note-icon"><Activity size={17} /></div><div><strong>Registre cada cuidado</strong><span>O histórico do paciente fica reunido em sua ficha.</span></div></div><div className="side-user"><div className="avatar user-avatar">{initials(user?.nome || 'EN')}</div><div className="side-user-copy"><strong>{user?.nome || 'Equipe clínica'}</strong><span>{isAdmin ? 'Acesso administrativo' : 'Equipe de enfermagem'}</span></div><button className="icon-button signout" title="Sair" onClick={signOut}><LogOut size={17} /></button></div></aside>
+    <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida e Amor" className="topbar-logo-img inline-block" /><span className="hidden sm:inline">Cuida e Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'prontuario' ? 'Prontuário clínico' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'acessos' ? 'Acessos' : view === 'configuracoes' ? 'Configurações' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div><BrowserAlertsToggle supported={browserAlerts.supported} enabled={browserAlerts.enabled} permission={browserAlerts.permission} onToggle={() => void browserAlerts.toggle()} />{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'overdue' ? <AlertTriangle size={16} /> : item.type === 'client_request' ? <BellRing size={16} /> : item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
       <div className="content-area">
         {!isOnline && <div className="connection-banner" role="status"><WifiOff size={18} /><div><strong>Sem conexão com a internet</strong><span>Seu rascunho de evolução continua salvo neste aparelho e será sincronizado automaticamente quando a conexão voltar.</span></div></div>}
         {(notice || error) && <div className={`toast ${error ? 'toast-error' : ''}`} role={error ? 'alert' : 'status'}>{error ? <X size={16} /> : <Check size={16} />}{error || notice}<button onClick={() => { setNotice(''); setError('') }} aria-label="Fechar"><X size={15} /></button></div>}
@@ -1515,135 +1513,22 @@ export default function AtendimentoClinico() {
       )}
       </div>
     </section>
-    {phoneModal && (
-      <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !phoneModal.saving) setPhoneModal(null) }}>
-        <section className="booking-modal phone-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="phone-modal-title">
-          <div className="modal-header">
-            <div>
-              <span className="eyebrow">WHATSAPP DO CLIENTE</span>
-              <h2 id="phone-modal-title">{phoneModal.step === 'ask' ? 'Telefone não cadastrado' : 'Cadastrar WhatsApp'}</h2>
-              <p>{phoneModal.visit.NomePaciente || `Idoso #${phoneModal.visit.CodCli}`}{phoneModal.visit.ResponsavelNome ? ` · Resp.: ${phoneModal.visit.ResponsavelNome}` : ''}</p>
-            </div>
-            <button type="button" className="icon-button" onClick={() => !phoneModal.saving && setPhoneModal(null)} aria-label="Fechar"><X size={18} /></button>
-          </div>
-          {phoneModal.step === 'ask' ? (
-            <div className="access-modal-form">
-              <div className="phone-missing-box">
-                <WhatsAppIcon size={22} />
-                <div>
-                  <strong>Nenhum telefone válido foi encontrado no cadastro.</strong>
-                  <span>Deseja cadastrar o número agora para atualizar a ficha e já enviar a confirmação pelo WhatsApp?</span>
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="secondary" onClick={() => setPhoneModal(null)}>Não</button>
-                <button type="button" className="primary" onClick={() => setPhoneModal(current => current ? { ...current, step: 'form' } : null)}>
-                  <Check size={16} />Sim, cadastrar telefone
-                </button>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={saveMissingPhoneAndOpenWhatsApp} className="access-modal-form">
-              {error && <div className="alert error" role="alert"><AlertTriangle size={15} /><span>{error}</span></div>}
-              {phoneModal.visit.ResponsavelCodCli && (
-                <div className="phone-target-selector" role="radiogroup" aria-label="Salvar telefone em qual cadastro">
-                  <button
-                    type="button"
-                    className={phoneModal.target === 'responsavel' ? 'active' : ''}
-                    onClick={() => setPhoneModal(current => current ? { ...current, target: 'responsavel' } : null)}
-                  >
-                    <strong>Responsável / Contratante</strong>
-                    <small>{phoneModal.visit.ResponsavelNome || `#${phoneModal.visit.ResponsavelCodCli}`}</small>
-                  </button>
-                  <button
-                    type="button"
-                    className={phoneModal.target === 'paciente' ? 'active' : ''}
-                    onClick={() => setPhoneModal(current => current ? { ...current, target: 'paciente' } : null)}
-                  >
-                    <strong>Cadastro do Idoso</strong>
-                    <small>{phoneModal.visit.NomePaciente || `#${phoneModal.visit.CodCli}`}</small>
-                  </button>
-                </div>
-              )}
-              <label className="input-field">
-                <span>WhatsApp com DDD *</span>
-                <input
-                  id="missing-phone-input"
-                  type="tel"
-                  inputMode="tel"
-                  autoFocus
-                  value={phoneModal.value}
-                  onChange={e => {
-                    const digits = e.target.value.replace(/\D/g, '').slice(0, 11)
-                    let masked = digits
-                    if (digits.length > 7) masked = `${digits.slice(0, 2)} ${digits.slice(2, 7)}-${digits.slice(7)}`
-                    else if (digits.length > 2) masked = `${digits.slice(0, 2)} ${digits.slice(2)}`
-                    setPhoneModal(current => current ? { ...current, value: masked } : null)
-                  }}
-                  placeholder="Ex.: 71 99999-9999"
-                  required
-                />
-              </label>
-              <div className="modal-footer">
-                <button type="button" className="secondary" disabled={phoneModal.saving} onClick={() => setPhoneModal(null)}>Cancelar</button>
-                <button type="submit" className="primary" disabled={phoneModal.saving}>
-                  <WhatsAppIcon size={15} />{phoneModal.saving ? 'Salvando…' : 'Salvar e abrir WhatsApp'}
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
-      </div>
-    )}
-    {regularizeModal && (
-      <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setRegularizeModal(null) }}>
-        <section className="booking-modal" role="dialog" aria-modal="true" aria-labelledby="regularize-title">
-          <div className="modal-header">
-            <div>
-              <span className="eyebrow">REGULARIZAÇÃO DE AGENDAMENTO</span>
-              <h2 id="regularize-title">{regularizeModal.status === 'NAO_REALIZADA' ? 'Marcar como não realizada' : 'Cancelar visita'}</h2>
-              <p>{regularizeModal.visit.NomePaciente || `Idoso #${regularizeModal.visit.CodCli}`} · {new Date(regularizeModal.visit.DataHora).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
-            </div>
-            <button type="button" className="icon-button" onClick={() => setRegularizeModal(null)} aria-label="Fechar"><X size={18} /></button>
-          </div>
-          <form onSubmit={submitRegularization} className="access-modal-form">
-            {error && <div className="alert error" role="alert"><AlertTriangle size={15} /><span>{error}</span></div>}
-            <div className="regularize-quick-reasons">
-              <span>Motivos rápidos (opcional)</span>
-              <div>
-                {quickRegularizeReasons.map(reason => (
-                  <button
-                    key={reason}
-                    type="button"
-                    className={`regularize-chip ${regularizeMotivo === reason ? 'active' : ''}`}
-                    onClick={() => setRegularizeMotivo(reason)}
-                  >
-                    {reason}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <label className="input-field">
-              <span>Justificativa / observação (opcional)</span>
-              <textarea
-                rows={3}
-                maxLength={300}
-                value={regularizeMotivo}
-                onChange={e => setRegularizeMotivo(e.target.value)}
-                placeholder="Descreva o motivo para constar no histórico e na auditoria."
-              />
-            </label>
-            <div className="modal-footer">
-              <button type="button" className="secondary" onClick={() => setRegularizeModal(null)}>Voltar</button>
-              <button type="submit" className="primary" disabled={regularizing}>
-                <Check size={16} />{regularizing ? 'Salvando…' : regularizeModal.status === 'NAO_REALIZADA' ? 'Confirmar não realizada' : 'Confirmar cancelamento'}
-              </button>
-            </div>
-          </form>
-        </section>
-      </div>
-    )}
-    {completedSummary && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setCompletedSummary(null) }}><section className="summary-modal" role="dialog" aria-modal="true" aria-labelledby="summary-title"><div className="modal-header"><div><span className="eyebrow">VISITA CONCLUÍDA</span><h2 id="summary-title">Resumo para compartilhar</h2><p>{completedSummary.phoneWa ? `Destinatário preenchido automaticamente: ${completedSummary.recipientName || 'Responsável'} (${completedSummary.phoneDisplay || completedSummary.phoneWa}).` : 'Nenhum telefone WhatsApp encontrado no cadastro — confira o contato antes de enviar.'}</p></div><button className="icon-button" onClick={() => setCompletedSummary(null)} aria-label="Fechar resumo"><X size={19} /></button></div><pre className="summary-preview">{completedSummary.text}</pre><div className="modal-footer"><button type="button" className="secondary" onClick={() => setCompletedSummary(null)}>Fechar</button><button type="button" className="secondary" onClick={copyCompletedSummary}>{summaryCopied ? <Check size={16} /> : <ClipboardList size={16} />}{summaryCopied ? 'Copiado' : 'Copiar resumo'}</button><a className="primary" href={`https://wa.me/${completedSummary.phoneWa || ''}?text=${encodeURIComponent(completedSummary.text)}`} target="_blank" rel="noreferrer"><WhatsAppIcon size={15} />{completedSummary.phoneWa ? 'Enviar no WhatsApp' : 'Abrir WhatsApp'}<ChevronRight size={16} /></a></div></section></div>}
+    <AgendaModals
+      phoneModal={phoneModal}
+      setPhoneModal={setPhoneModal}
+      onSaveMissingPhone={saveMissingPhoneAndOpenWhatsApp}
+      regularizeModal={regularizeModal}
+      setRegularizeModal={setRegularizeModal}
+      regularizeMotivo={regularizeMotivo}
+      setRegularizeMotivo={setRegularizeMotivo}
+      regularizing={regularizing}
+      onSubmitRegularization={submitRegularization}
+      completedSummary={completedSummary}
+      setCompletedSummary={setCompletedSummary}
+      summaryCopied={summaryCopied}
+      onCopyCompletedSummary={copyCompletedSummary}
+      error={error}
+    />
     {bookingOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) { setBookingOpen(false); setBookingVisitId(null); setBookingConflict(null) } }}><section className="booking-modal booking-modal-grouped" role="dialog" aria-modal="true" aria-labelledby="booking-title"><div className="modal-header"><div><span className="eyebrow">ORGANIZAÇÃO DO CUIDADO</span><h2 id="booking-title">{bookingVisitId ? 'Remarcar visita' : 'Agendar visitas'}</h2><p>{bookingVisitId ? 'Escolha uma nova data e horário.' : clinicalSettings.exigirEscalaAtiva ? 'Busque direto pelo idoso ou selecione um bairro para listar idosos com escala ativa.' : 'Busque direto pelo idoso ou filtre por bairro para agendar uma ou mais visitas.'}</p></div><button className="icon-button" onClick={() => { setBookingOpen(false); setBookingVisitId(null); setBookingConflict(null) }} aria-label="Fechar"><X size={19} /></button></div><form onSubmit={createVisit}>
       {error && <div className="alert error" role="alert" style={{ marginBottom: 12 }}><AlertTriangle size={15} /><span>{error}</span></div>}
       {bookingConflict && (

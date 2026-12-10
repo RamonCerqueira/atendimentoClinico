@@ -4,6 +4,7 @@ import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTa
 import { hasPrivilegedAccess, requireActiveClinicalAccess } from '@/lib/profileAccess'
 import { brazilDateKey } from '@/lib/clinicalPatientEligibility'
 import { isVisitOverdue } from '@/lib/visitScheduleRules'
+import { getClinicalSettings } from '@/lib/clinicalSettings'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -14,6 +15,10 @@ export async function GET(request: NextRequest) {
 
   try {
     await ensureAtendimentoClinicoTables()
+    const settings = await getClinicalSettings()
+    const planAlertDays = settings.alertaRevisaoPlanoDias
+    const scaleAlertDaysExclusive = settings.alertaFimEscalaDias + 1
+    const upcomingHours = settings.alertaProximasVisitasHoras
     const userId = Number(request.headers.get('x-user-id'))
     const isAdmin = hasPrivilegedAccess(request)
     const today = brazilDateKey(new Date())!
@@ -52,7 +57,7 @@ export async function GET(request: NextRequest) {
       LEFT JOIN CLIENTEs c ON c.CodCli = p.CodCli
       LEFT JOIN Senha s ON s.CodUsu = p.EnfermeiraCodUsu
       WHERE p.RevisarEm IS NOT NULL
-        AND p.RevisarEm <= DATEADD(day, 14, CAST(SYSUTCDATETIME() AS date))
+        AND p.RevisarEm <= DATEADD(day, ${planAlertDays}, CAST(SYSUTCDATETIME() AS date))
         AND (${isAdmin ? 1 : 0} = 1 OR EXISTS (
           SELECT 1 FROM AtendimentoClinicoVisita v
           WHERE v.CodCli = p.CodCli AND v.EnfermeiraCodUsu = ${userId}
@@ -104,9 +109,9 @@ export async function GET(request: NextRequest) {
             OR EXISTS (SELECT 1 FROM Servico1 sh WHERE sh.Pedido = sv.Pedido
               AND (sh.Deletar IS NULL OR sh.Deletar <> N'S')
               AND (COALESCE(sh.CodInd, 0) > 0 OR COALESCE(sh.CodInd2, 0) > 0 OR COALESCE(sh.CodInd3, 0) > 0)))
-          AND ((sv.DataSaida >= CAST(${today} AS date) AND sv.DataSaida < DATEADD(day, 31, CAST(${today} AS date)))
+          AND ((sv.DataSaida >= CAST(${today} AS date) AND sv.DataSaida < DATEADD(day, ${scaleAlertDaysExclusive}, CAST(${today} AS date)))
             OR (sv.DataSaida < sv.DataInicio AND up.UltimoPlantao >= CAST(${today} AS date)
-              AND up.UltimoPlantao < DATEADD(day, 31, CAST(${today} AS date))))
+              AND up.UltimoPlantao < DATEADD(day, ${scaleAlertDaysExclusive}, CAST(${today} AS date))))
       )
       SELECT TOP 100 c.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente, c.Bairro, c.Cidade,
         escala.Pedido, CONVERT(varchar(10), escala.DataFim, 23) AS DataFim, escala.Responsavel
@@ -123,7 +128,7 @@ export async function GET(request: NextRequest) {
     ])
 
     const now = Date.now()
-    const upcomingLimit = now + 24 * 60 * 60 * 1000
+    const upcomingLimit = now + upcomingHours * 60 * 60 * 1000
     const rawNotifications = visits.flatMap(visit => {
       const timestamp = new Date(visit.DataHora).getTime()
       const date = new Date(visit.DataHora)
@@ -168,7 +173,7 @@ export async function GET(request: NextRequest) {
       }
       if (visit.Status === 'PENDENTE') return [{ ...common, id: `pending-${visit.VisitaId}`, type: 'confirmation', title: 'Visita aguardando confirmação', detail: 'Confirme ou reorganize esta visita.' }]
       if (visit.Status === 'CONFIRMADA' && timestamp < now && !visit.EvolucaoId) return [{ ...common, id: `evolution-${visit.VisitaId}`, type: 'evolution', title: 'Evolução clínica pendente', detail: 'A visita passou do horário e ainda não tem evolução registrada.' }]
-      if (visit.Status === 'CONFIRMADA' && timestamp >= now && timestamp <= upcomingLimit) return [{ ...common, id: `upcoming-${visit.VisitaId}`, type: 'upcoming', title: 'Visita nas próximas 24 horas', detail: 'Confira o horário e os dados do paciente.' }]
+      if (visit.Status === 'CONFIRMADA' && timestamp >= now && timestamp <= upcomingLimit) return [{ ...common, id: `upcoming-${visit.VisitaId}`, type: 'upcoming', title: `Visita nas próximas ${upcomingHours}h`, detail: 'Confira o horário e os dados do paciente.' }]
       return []
     }).concat(planReviews.map(plan => {
       const reviewDate = new Date(plan.RevisarEm).toISOString().slice(0, 10)

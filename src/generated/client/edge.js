@@ -118,7 +118,7 @@ const config = {
       "value": "prisma-client-js"
     },
     "output": {
-      "value": "F:\\PROJETOS1\\RAMON\\atendimento-clinico\\src\\generated\\client",
+      "value": "E:\\PROJETOS\\atendimentoClinico\\src\\generated\\client",
       "fromEnvVar": null
     },
     "config": {
@@ -132,7 +132,7 @@ const config = {
       }
     ],
     "previewFeatures": [],
-    "sourceFilePath": "F:\\PROJETOS1\\RAMON\\atendimento-clinico\\prisma\\schema.prisma",
+    "sourceFilePath": "E:\\PROJETOS\\atendimentoClinico\\prisma\\schema.prisma",
     "isCustomOutput": true
   },
   "relativeEnvPaths": {

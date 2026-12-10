@@ -1,17 +1,19 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, AlertTriangle, Bell, BellRing, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock3, HeartPulse, KeyRound, LogOut, MapPin, Moon, Pencil, Plus, Route, Search, ShieldAlert, ShieldCheck, Sun, Trash2, UserRound, UsersRound, WifiOff, X } from 'lucide-react'
+import { Activity, AlertTriangle, Bell, BellRing, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock3, HeartPulse, KeyRound, LogOut, MapPin, Moon, Pencil, Plus, Route, Search, Settings, ShieldAlert, ShieldCheck, Sun, Trash2, UserRound, UsersRound, WifiOff, X } from 'lucide-react'
 import PatientWorkspace from './patient-workspace'
 import ReportsWorkspace from './reports-workspace'
 import VisitCalendar, { type CalendarViewMode } from './visit-calendar'
 import PendingWorkspace, { type ClinicalNotification } from './pending-workspace'
 import IntercurrenceWorkspace from './intercurrence-workspace'
 import AccessWorkspace from './access-workspace'
+import SettingsWorkspace from './settings-workspace'
 import MedicalRecordWorkspace from './medical-record-workspace'
 import { parseCareRoutine, type CarePlan, type CarePlanDraft } from './care-plan-workspace'
 import { getEffectiveVisitStatus, getVisitStatusLabel, isVisitMissedOrOverdue, isVisitOverdue } from '@/lib/visitScheduleRules'
 import { buildWhatsAppInviteUrl, formatPhoneForClientesDb, pickBestVisitPhone } from '@/lib/whatsappInvite'
+import { ClinicalSettings, DEFAULT_CLINICAL_SETTINGS, getEffectiveVisitIntervalMinutes } from '@/lib/clinicalSettingsShared'
 import WhatsAppIcon from './whatsapp-icon'
 
 type Patient = { id: number; responsavel_id?: number; nome?: string; razao?: string; cpf_cnpj?: string | null; data_nascimento?: string; sexo?: string; telefone?: string; celular?: string; endereco?: string; bairro?: string; cidade?: string; segmento?: string; status?: string; responsavel_nome?: string; email?: string; patologias?: string; escala_id?: number | null; escala_inicio?: string | null; escala_fim?: string | null; escala_responsavel?: string | null; escala_contratante?: string | null; escala_cuidadores?: { id: number; nome: string }[] }
@@ -65,10 +67,24 @@ const quickRegularizeReasons = [
   'Horário expirado sem atendimento',
 ]
 
+class ApiError extends Error {
+  status: number
+  code?: string
+  canConfirm?: boolean
+  intervalMinutes?: number
+  constructor(message: string, status: number, payload?: Record<string, any>) {
+    super(message)
+    this.status = status
+    this.code = payload?.codigo
+    this.canConfirm = Boolean(payload?.podeConfirmar)
+    this.intervalMinutes = typeof payload?.intervaloMinutos === 'number' ? payload.intervaloMinutos : undefined
+  }
+}
+
 async function api(path: string, init?: RequestInit) {
   const response = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) }, cache: 'no-store' })
   const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result.mensagem || result.message || 'Não foi possível completar a solicitação.')
+  if (!response.ok) throw new ApiError(result.mensagem || result.message || 'Não foi possível completar a solicitação.', response.status, result)
   return result
 }
 
@@ -113,10 +129,12 @@ export default function AtendimentoClinico() {
   const [password, setPassword] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
-  const [view, setView] = useState<'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos' | 'prontuario'>('agenda')
+  const [view, setView] = useState<'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos' | 'configuracoes' | 'prontuario'>('agenda')
   const [recordPatientId, setRecordPatientId] = useState<number | null>(null)
   const [recordEvolutionId, setRecordEvolutionId] = useState<number | null>(null)
-  const [recordReturnView, setRecordReturnView] = useState<'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos'>('agenda')
+  const [recordReturnView, setRecordReturnView] = useState<'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos' | 'configuracoes'>('agenda')
+  const [clinicalSettings, setClinicalSettings] = useState<ClinicalSettings>(DEFAULT_CLINICAL_SETTINGS)
+  const [bookingConflict, setBookingConflict] = useState<{ message: string; canConfirm: boolean } | null>(null)
   const [patients, setPatients] = useState<Patient[]>([])
   const [patientSearchResults, setPatientSearchResults] = useState<Patient[]>([])
   const [selectedPatientRecord, setSelectedPatientRecord] = useState<Patient | null>(null)
@@ -188,7 +206,21 @@ export default function AtendimentoClinico() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
   const isAdmin = user?.perfil === '3' || ['ADMIN', 'ADM'].includes(String(user?.role || '').toUpperCase())
   const canDeleteRecords = Boolean(user?.podeExcluir || user?.isOtavio)
-  const navigation = isAdmin ? [...menu, { key: 'relatorios', label: 'Relatórios', icon: ClipboardList }, { key: 'acessos', label: 'Acessos', icon: KeyRound }] : menu
+  const navigation = isAdmin
+    ? [
+        ...menu,
+        { key: 'relatorios', label: 'Relatórios', icon: ClipboardList },
+        { key: 'acessos', label: 'Acessos', icon: KeyRound },
+        { key: 'configuracoes', label: 'Configurações', icon: Settings },
+      ]
+    : menu
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const result = await api('/api/atendimento-clinico/configuracoes')
+      if (result.configuracoes) setClinicalSettings(result.configuracoes)
+    } catch { /* Mantém defaults seguros se indisponível */ }
+  }, [])
 
   const loadPatients = useCallback(async () => {
     const params = new URLSearchParams(window.location.search)
@@ -346,6 +378,7 @@ export default function AtendimentoClinico() {
     return () => window.clearInterval(timer)
   }, [])
   useEffect(() => { if (authenticated) loadPatients().catch(e => setError(e.message)) }, [authenticated, loadPatients])
+  useEffect(() => { if (authenticated) void loadSettings() }, [authenticated, loadSettings])
   useEffect(() => {
     if (!authenticated || view !== 'pacientes') return
     const query = patientSearch.trim()
@@ -549,11 +582,16 @@ export default function AtendimentoClinico() {
     }).slice(0, 20)
   }, [bookingCandidates, bookingPatientSearch, selectedBookingGroup])
   const bookingSelection = bookingPatients.length ? bookingPatients : bookingPatient ? [bookingPatient] : []
+  const batchSpacingMinutes = useMemo(() => {
+    const selectedRegions = new Set(bookingSelection.map(id => neighborhoodKey(getBookingPatient(id)?.bairro)).filter(Boolean))
+    const sameNeighborhood = selectedRegions.size === 1 && bookingSelection.length > 1
+    return getEffectiveVisitIntervalMinutes(clinicalSettings, sameNeighborhood)
+  }, [bookingSelection, bookingCandidates, bookingPatientRecords, patients, clinicalSettings])
   const batchTimeSlots = useMemo(() => bookingSelection.map((_, index) => {
     const start = new Date(`${bookingDate}T${bookingTime}:00`)
-    start.setMinutes(start.getMinutes() + index * 90)
+    start.setMinutes(start.getMinutes() + index * batchSpacingMinutes)
     return { date: dayKey(start), time: start.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }) }
-  }), [bookingSelection, bookingDate, bookingTime])
+  }), [bookingSelection, bookingDate, bookingTime, batchSpacingMinutes])
 
   function selectCalendarDate(value: string) {
     setSelectedDate(value)
@@ -636,14 +674,23 @@ export default function AtendimentoClinico() {
     }
   }
 
-  async function createVisit(event: React.FormEvent) {
-    event.preventDefault(); setError(''); setNotice('')
-    if (bookingDate < dayKey(new Date())) { setError('Não é possível agendar visitas em dias anteriores a hoje.'); return }
+  async function submitVisitRequest(ignorarIntervalo = false) {
+    setError(''); setNotice(''); setBookingConflict(null)
+    if (clinicalSettings.bloquearHorarioPassado && bookingDate < dayKey(new Date())) {
+      setError('Não é possível agendar visitas em dias anteriores a hoje (bloqueio ativo nas configurações).')
+      return
+    }
     const localDate = new Date(`${bookingDate}T${bookingTime}:00`)
-    if (localDate.getTime() <= Date.now()) { setError('Escolha um horário futuro para a visita.'); return }
+    if (clinicalSettings.bloquearHorarioPassado && localDate.getTime() <= Date.now()) {
+      setError('Escolha um horário futuro para a visita (bloqueio ativo nas configurações).')
+      return
+    }
     try {
       if (bookingVisitId) {
-        await api(`/api/atendimento-clinico/visitas/${bookingVisitId}`, { method: 'PATCH', body: JSON.stringify({ dataHora: localDate.toISOString() }) })
+        await api(`/api/atendimento-clinico/visitas/${bookingVisitId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ dataHora: localDate.toISOString(), ignorarIntervalo }),
+        })
         const nextMonth = new Date(localDate.getFullYear(), localDate.getMonth(), 1)
         setCalendarMonth(nextMonth)
         setSelectedDate(dayKey(localDate))
@@ -652,32 +699,63 @@ export default function AtendimentoClinico() {
         const selectedPatients = bookingSelection
         if (!selectedPatients.length) { setError('Selecione ao menos um idoso para agendar.'); return }
         const selectedRegions = new Set(selectedPatients.map(id => neighborhoodKey(getBookingPatient(id)?.bairro)))
-        if (selectedPatients.length > 1 && selectedRegions.size !== 1) { setError('Agende em lote os idosos de um mesmo bairro.'); return }
+        if (clinicalSettings.exigirMesmoBairroLote && selectedPatients.length > 1 && selectedRegions.size !== 1) {
+          setError('Agende em lote apenas idosos de um mesmo bairro (regra ativa nas configurações).')
+          return
+        }
         const batch = selectedPatients.map((id, index) => {
           const slot = batchTimeSlots[index]
           if (!slot) throw new Error('Não foi possível sugerir um horário para uma das visitas selecionadas.')
           const visitDate = new Date(`${slot.date}T${slot.time}:00`)
-          if (slot.date !== bookingDate || visitDate.getTime() <= Date.now()) throw new Error('Os horários sugeridos precisam permanecer no dia escolhido e no futuro. Ajuste o horário inicial ou reduza a seleção.')
+          if (slot.date !== bookingDate || (clinicalSettings.bloquearHorarioPassado && visitDate.getTime() <= Date.now())) {
+            throw new Error(clinicalSettings.bloquearHorarioPassado
+              ? 'Os horários sugeridos precisam permanecer no dia escolhido e no futuro. Ajuste o horário inicial ou reduza a seleção.'
+              : 'Os horários sugeridos precisam permanecer no mesmo dia escolhido. Ajuste o horário inicial ou reduza a seleção.')
+          }
           return { codCli: Number(id), dataHora: visitDate.toISOString() }
         })
-        if (batch.length > 1) await api('/api/atendimento-clinico/visitas/lote', { method: 'POST', body: JSON.stringify({ visitas: batch, enfermeiraCodUsu: isAdmin ? Number(bookingNurse) : undefined }) })
-        else await api('/api/atendimento-clinico/visitas', { method: 'POST', body: JSON.stringify({ ...batch[0], enfermeiraCodUsu: isAdmin ? Number(bookingNurse) : undefined }) })
+        if (batch.length > 1) {
+          await api('/api/atendimento-clinico/visitas/lote', {
+            method: 'POST',
+            body: JSON.stringify({ visitas: batch, enfermeiraCodUsu: isAdmin ? Number(bookingNurse) : undefined, ignorarIntervalo }),
+          })
+        } else {
+          await api('/api/atendimento-clinico/visitas', {
+            method: 'POST',
+            body: JSON.stringify({ ...batch[0], enfermeiraCodUsu: isAdmin ? Number(bookingNurse) : undefined, ignorarIntervalo }),
+          })
+        }
         const nextMonth = new Date(localDate.getFullYear(), localDate.getMonth(), 1)
         setCalendarMonth(nextMonth)
         setSelectedDate(dayKey(localDate))
-        setNotice(batch.length > 1 ? `${batch.length} visitas incluídas na agenda com intervalos de 90 minutos.` : 'Visita incluída na agenda.')
+        setNotice(batch.length > 1
+          ? `${batch.length} visitas incluídas na agenda${batchSpacingMinutes > 0 ? ` com intervalos de ${batchSpacingMinutes} minutos` : ''}.`
+          : 'Visita incluída na agenda.')
       }
-      setBookingOpen(false); setBookingPatient(''); setBookingPatients([]); clearBookingNeighborhood(); setBookingPatientSearch(''); setBookingNurse(''); setBookingVisitId(null)
+      setBookingOpen(false); setBookingConflict(null); setBookingPatient(''); setBookingPatients([]); clearBookingNeighborhood(); setBookingPatientSearch(''); setBookingNurse(''); setBookingVisitId(null)
       await loadVisits().catch(() => undefined)
       await loadNotifications().catch(() => undefined)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível agendar a visita.') }
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'CONFLITO_INTERVALO' && e.canConfirm) {
+        setBookingConflict({ message: e.message, canConfirm: true })
+        return
+      }
+      setError(e instanceof Error ? e.message : 'Não foi possível agendar a visita.')
+    }
+  }
+
+  async function createVisit(event: React.FormEvent) {
+    event.preventDefault()
+    await submitVisitRequest(false)
   }
 
   function openReschedule(visit: Visit) {
     const date = new Date(visit.DataHora)
-    const initialDate = date.getTime() <= Date.now() ? dayKey(new Date()) : dayKey(date)
+    const initialDate = clinicalSettings.bloquearHorarioPassado && date.getTime() <= Date.now() ? dayKey(new Date()) : dayKey(date)
     const defaultSlot = defaultBookingSlot(initialDate)
     clearBookingNeighborhood()
+    setBookingConflict(null)
+    setError('')
     setBookingVisitId(visit.VisitaId)
     setBookingPatient(String(visit.CodCli))
     setBookingPatientRecords(previous => ({ ...previous, [String(visit.CodCli)]: { id: visit.CodCli, nome: visit.NomePaciente, bairro: visit.Bairro } }))
@@ -685,19 +763,19 @@ export default function AtendimentoClinico() {
     setBookingPatientSearch('')
     setBookingNurse(String(visit.EnfermeiraCodUsu || ''))
     setBookingDate(initialDate)
-    setBookingTime(date.getTime() <= Date.now() ? defaultSlot.time : date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }))
+    setBookingTime(clinicalSettings.bloquearHorarioPassado && date.getTime() <= Date.now() ? defaultSlot.time : date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }))
     setBookingOpen(true)
   }
 
   function toggleBookingPatient(id: string, neighborhood: string) {
-    if (bookingNeighborhood && neighborhood && neighborhoodKey(bookingNeighborhood) !== neighborhoodKey(neighborhood)) return
+    if (clinicalSettings.exigirMesmoBairroLote && bookingNeighborhood && neighborhood && neighborhoodKey(bookingNeighborhood) !== neighborhoodKey(neighborhood)) return
     const selected = bookingPatients.includes(id)
     const next = selected ? bookingPatients.filter(value => value !== id) : [...bookingPatients, id]
     setBookingPatients(next)
     const selectedRecord = bookingCandidates.find(item => String(item.id) === id)
     if (selectedRecord) setBookingPatientRecords(previous => ({ ...previous, [id]: selectedRecord }))
     setBookingPatient('')
-    if (neighborhood) {
+    if (clinicalSettings.exigirMesmoBairroLote && neighborhood) {
       setBookingNeighborhood(neighborhood)
       setBookingNeighborhoodSearch(neighborhood)
     }
@@ -741,25 +819,41 @@ export default function AtendimentoClinico() {
     }
   }
 
-  async function moveVisit(visitId: number, targetDate: string) {
+  async function moveVisit(visitId: number, targetDate: string, ignorarIntervalo = false) {
     const visit = visits.find(item => item.VisitaId === visitId)
     if (!visit || !['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO', 'NAO_REALIZADA'].includes(visit.Status)) return
     const original = new Date(visit.DataHora)
     const time = original.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
     const destination = new Date(`${targetDate}T${time}:00`)
-    if (destination.getTime() <= Date.now()) { setError('Esse horário já passou. Escolha outro dia ou use “Remarcar” para alterar também o horário.'); return }
+    if (clinicalSettings.bloquearHorarioPassado && destination.getTime() <= Date.now()) {
+      setError('Esse horário já passou. Escolha outro dia ou use “Remarcar” para alterar também o horário.')
+      return
+    }
     try {
-      await api(`/api/atendimento-clinico/visitas/${visitId}`, { method: 'PATCH', body: JSON.stringify({ dataHora: destination.toISOString() }) })
+      await api(`/api/atendimento-clinico/visitas/${visitId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ dataHora: destination.toISOString(), ignorarIntervalo }),
+      })
       const nextMonth = new Date(destination.getFullYear(), destination.getMonth(), 1)
       const monthChanged = nextMonth.getMonth() !== calendarMonth.getMonth() || nextMonth.getFullYear() !== calendarMonth.getFullYear()
       setCalendarMonth(nextMonth); setSelectedDate(targetDate); setError(''); setNotice(`Visita de ${visit.NomePaciente || `idoso #${visit.CodCli}`} remarcada para ${destination.toLocaleDateString('pt-BR')} às ${time}.`)
       if (!monthChanged) await loadVisits()
       await loadNotifications().catch(() => undefined)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível remarcar a visita.') }
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'CONFLITO_INTERVALO' && e.canConfirm && !ignorarIntervalo) {
+        if (window.confirm(`${e.message}\n\nDeseja confirmar a remarcação mesmo assim?`)) {
+          await moveVisit(visitId, targetDate, true)
+        }
+        return
+      }
+      setError(e instanceof Error ? e.message : 'Não foi possível remarcar a visita.')
+    }
   }
 
   function openNewBooking(date = selectedDate, preferredTime?: string) {
     setBookingVisitId(null)
+    setBookingConflict(null)
+    setError('')
     setBookingPatient('')
     setBookingPatients([])
     setBookingCandidates([])
@@ -767,13 +861,13 @@ export default function AtendimentoClinico() {
     clearBookingNeighborhood()
     setBookingPatientSearch('')
     setBookingNurse('')
-    const requestedDate = date < dayKey(new Date()) ? dayKey(new Date()) : date
+    const requestedDate = clinicalSettings.bloquearHorarioPassado && date < dayKey(new Date()) ? dayKey(new Date()) : date
     const slot = defaultBookingSlot(requestedDate)
     const nextMonth = new Date(`${slot.date}T12:00:00`)
     setCalendarMonth(new Date(nextMonth.getFullYear(), nextMonth.getMonth(), 1))
     setSelectedDate(slot.date)
     setBookingDate(slot.date)
-    const chosenTime = preferredTime && (slot.date > dayKey(new Date()) || preferredTime >= currentLocalTime()) ? preferredTime : slot.time
+    const chosenTime = preferredTime && (!clinicalSettings.bloquearHorarioPassado || slot.date > dayKey(new Date()) || preferredTime >= currentLocalTime()) ? preferredTime : slot.time
     setBookingTime(chosenTime)
     setBookingOpen(true)
   }
@@ -796,16 +890,19 @@ export default function AtendimentoClinico() {
 
   function changeBookingDate(date: string) {
     if (!date) return
+    setBookingConflict(null)
     const today = dayKey(new Date())
-    if (date < today) {
-      setError('Não é possível agendar visitas em dias anteriores a hoje.')
+    if (clinicalSettings.bloquearHorarioPassado && date < today) {
+      setError('Não é possível agendar visitas em dias anteriores a hoje (bloqueio ativo nas configurações).')
       const slot = defaultBookingSlot(today)
       setBookingDate(slot.date)
       setBookingTime(slot.time)
       return
     }
-    const chosenDate = date === dayKey(new Date()) && bookingTime < currentLocalTime() ? defaultBookingSlot(date) : { date, time: bookingTime }
-    if (chosenDate.date !== bookingDate) {
+    const chosenDate = clinicalSettings.bloquearHorarioPassado && date === today && bookingTime < currentLocalTime()
+      ? defaultBookingSlot(date)
+      : { date, time: bookingTime }
+    if (chosenDate.date !== bookingDate && clinicalSettings.exigirEscalaAtiva) {
       setBookingPatients([])
       setBookingPatient('')
       clearBookingNeighborhood()
@@ -884,6 +981,7 @@ export default function AtendimentoClinico() {
         dataHora: visit.DataHora,
         nurseName: visit.Enfermeira,
         confirmUrl: `${origin}/confirmar/${visit.TokenConfirmacao}`,
+        template: clinicalSettings.mensagemConviteWhatsapp,
       })
       window.open(url, '_blank', 'noopener,noreferrer')
       api(`/api/atendimento-clinico/visitas/${visit.VisitaId}`, {
@@ -909,6 +1007,7 @@ export default function AtendimentoClinico() {
         dataHora: visit.DataHora,
         nurseName: visit.Enfermeira,
         confirmUrl: `${origin}/confirmar/${token}`,
+        template: clinicalSettings.mensagemConviteWhatsapp,
       })
       window.open(url, '_blank', 'noopener,noreferrer')
       await loadVisits(true).catch(() => undefined)
@@ -1157,8 +1256,8 @@ export default function AtendimentoClinico() {
   if (!authenticated) return <main className="login-shell"><section className="login-art"><div className="brand-lockup login-art-brand"><div className="login-art-logo-card"><img src="/logo01.svg" alt="Cuida e Amor" className="login-art-logo-img" /></div><div><strong>Cuida e Amor</strong><span>cuidado que conecta</span></div></div><div className="art-copy"><span className="eyebrow light">ATENDIMENTO CLÍNICO</span><h1>Um cuidado melhor começa com uma boa informação.</h1><p>Agenda, contexto do paciente e evolução clínica em um só lugar.</p></div><div className="art-foot">Cuidado com presença. Informação com propósito.</div><div className="art-orb orb-one" /><div className="art-orb orb-two" /></section><section className="login-panel"><form onSubmit={signIn} className="login-card"><div className="login-card-logo-wrap"><img src="/logo01.svg" alt="Cuida e Amor" className="login-card-logo-img" /></div><span className="eyebrow">ÁREA DA ENFERMAGEM</span><h2>Bem-vinda de volta</h2><p className="muted">Entre com seu acesso do sistema Cuida e Amor.</p>{loginError && <div className="alert error">{loginError}</div>}<label className="field-label" htmlFor="email">E-mail ou usuário</label><input id="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="seu.usuario@cuidaeamor.com.br" required /><label className="field-label" htmlFor="password">Senha</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Digite sua senha" required /><button className="primary wide" disabled={loginBusy}>{loginBusy ? 'Entrando…' : 'Entrar no atendimento'}<ChevronRight size={18} /></button><div className="secure-note"><ShieldCheck size={15} /> Acesso seguro vinculado ao seu usuário Cuida e Amor</div></form><div className="login-help">Precisa de ajuda? Fale com a administração.</div></section></main>
 
   return <main className="app-shell">
-    <aside className="sidebar"><a className="brand-lockup sidebar-brand" href="#agenda" onClick={event => { event.preventDefault(); setView('agenda') }}><div className="sidebar-logo-badge"><img src="/logo01.svg" alt="Cuida e Amor" className="sidebar-logo-img" /></div><div><strong>Cuida e Amor</strong><span>ATENDIMENTO CLÍNICO</span></div></a><div className="side-section-label">ESPAÇO DE TRABALHO</div><nav className="main-nav">{navigation.map(item => { const count = item.key === 'agenda' ? dayVisits.filter(v => v.Status !== 'CANCELADA').length : item.key === 'pendencias' ? notifications.length : 0; return <button key={item.key} className={`nav-item ${view === item.key ? 'active' : ''}`} onClick={() => { setView(item.key as 'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos'); setNotice(''); setError('') }} title={item.label}><span className="nav-icon-box"><item.icon size={19} strokeWidth={1.9} />{count > 0 && <span className="nav-badge-mobile">{count > 99 ? '99+' : count}</span>}</span><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count nav-count-desktop">{count}</span>}</button> })}</nav><div className="sidebar-note"><div className="note-icon"><Activity size={17} /></div><div><strong>Registre cada cuidado</strong><span>O histórico do paciente fica reunido em sua ficha.</span></div></div><div className="side-user"><div className="avatar user-avatar">{initials(user?.nome || 'EN')}</div><div className="side-user-copy"><strong>{user?.nome || 'Equipe clínica'}</strong><span>{isAdmin ? 'Acesso administrativo' : 'Equipe de enfermagem'}</span></div><button className="icon-button signout" title="Sair" onClick={signOut}><LogOut size={17} /></button></div></aside>
-    <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida e Amor" className="topbar-logo-img inline-block" /><span className="hidden sm:inline">Cuida e Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'prontuario' ? 'Prontuário clínico' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'acessos' ? 'Acessos' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'overdue' ? <AlertTriangle size={16} /> : item.type === 'client_request' ? <BellRing size={16} /> : item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
+    <aside className="sidebar"><a className="brand-lockup sidebar-brand" href="#agenda" onClick={event => { event.preventDefault(); setView('agenda') }}><div className="sidebar-logo-badge"><img src="/logo01.svg" alt="Cuida e Amor" className="sidebar-logo-img" /></div><div><strong>Cuida e Amor</strong><span>ATENDIMENTO CLÍNICO</span></div></a><div className="side-section-label">ESPAÇO DE TRABALHO</div><nav className="main-nav">{navigation.map(item => { const count = item.key === 'agenda' ? dayVisits.filter(v => v.Status !== 'CANCELADA').length : item.key === 'pendencias' ? notifications.length : 0; return <button key={item.key} className={`nav-item ${view === item.key ? 'active' : ''}`} onClick={() => { setView(item.key as 'agenda' | 'pacientes' | 'pendencias' | 'intercorrencias' | 'relatorios' | 'acessos' | 'configuracoes'); setNotice(''); setError('') }} title={item.label}><span className="nav-icon-box"><item.icon size={19} strokeWidth={1.9} />{count > 0 && <span className="nav-badge-mobile">{count > 99 ? '99+' : count}</span>}</span><span className="nav-label">{item.label}</span>{count > 0 && <span className="nav-count nav-count-desktop">{count}</span>}</button> })}</nav><div className="sidebar-note"><div className="note-icon"><Activity size={17} /></div><div><strong>Registre cada cuidado</strong><span>O histórico do paciente fica reunido em sua ficha.</span></div></div><div className="side-user"><div className="avatar user-avatar">{initials(user?.nome || 'EN')}</div><div className="side-user-copy"><strong>{user?.nome || 'Equipe clínica'}</strong><span>{isAdmin ? 'Acesso administrativo' : 'Equipe de enfermagem'}</span></div><button className="icon-button signout" title="Sair" onClick={signOut}><LogOut size={17} /></button></div></aside>
+    <section className="workspace"><header className="topbar flex min-w-0"><div className="breadcrumbs min-w-0 flex-1 overflow-hidden"><img src="/logo01.svg" alt="Cuida e Amor" className="topbar-logo-img inline-block" /><span className="hidden sm:inline">Cuida e Amor</span><ChevronRight className="hidden sm:block" size={14} /><strong className="truncate">{view === 'agenda' ? 'Agenda clínica' : view === 'prontuario' ? 'Prontuário clínico' : view === 'relatorios' ? 'Relatórios clínicos' : view === 'acessos' ? 'Acessos' : view === 'configuracoes' ? 'Configurações' : view === 'pendencias' ? 'Pendências' : view === 'intercorrencias' ? 'Intercorrências' : 'Pacientes'}</strong>{patient && view === 'pacientes' && <><ChevronRight className="hidden sm:block" size={14} /><strong className="breadcrumb-patient hidden truncate sm:block">{patient.nome || patient.razao}</strong></>}</div><div className="top-actions shrink-0"><div className="today-chip"><span className="online-dot" /> Ambiente clínico</div><button className="icon-button theme-toggle" type="button" aria-pressed={theme === 'dark'} aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} title={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} onClick={() => setTheme(current => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button><div className="notification-anchor"><button className={`notification-trigger ${notificationsOpen ? 'active' : ''}`} aria-label={`${notifications.length} notificações`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(!notificationsOpen)}><Bell size={18} />{notifications.length > 0 && <span className="notification-count">{notifications.length > 9 ? '9+' : notifications.length}</span>}</button>{notificationsOpen && <section className="notification-popover"><div className="notification-heading"><div><strong>Notificações</strong><span>{notifications.length ? `${notifications.length} pendência${notifications.length === 1 ? '' : 's'} para acompanhar` : 'Tudo em dia'}</span></div><button className="icon-button" onClick={() => setNotificationsOpen(false)} aria-label="Fechar notificações"><X size={16} /></button></div>{notifications.length ? <div className="notification-list">{notifications.map(item => <button className={`notification-item ${item.type}`} key={item.id} onClick={() => openNotification(item)}><span className="notification-mark">{item.type === 'overdue' ? <AlertTriangle size={16} /> : item.type === 'client_request' ? <BellRing size={16} /> : item.type === 'evolution' || item.type === 'draft' ? <Activity size={16} /> : item.type === 'careplan' ? <ClipboardList size={16} /> : item.type === 'incident' ? <ShieldAlert size={16} /> : item.type === 'scale' ? <AlertTriangle size={16} /> : item.type === 'confirmation' ? <Clock3 size={16} /> : <CalendarDays size={16} />}</span><span className="notification-copy"><strong>{item.title}</strong><span>{item.patientName}{isAdmin ? ` · ${item.nurseName}` : ''}</span><small>{item.detail}</small><small>{new Date(item.dataHora).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><ChevronRight size={16} /></button>)}</div> : <div className="notification-empty"><Check size={17} />Nenhuma pendência por enquanto.</div>}</section>}</div><div className="avatar top-avatar max-[480px]:hidden">{initials(user?.nome || 'EN')}</div><button className="icon-button signout md:hidden" type="button" title="Sair" aria-label="Sair" onClick={signOut}><LogOut size={17} /></button></div></header>
       <div className="content-area">
         {!isOnline && <div className="connection-banner" role="status"><WifiOff size={18} /><div><strong>Sem conexão com a internet</strong><span>Seu rascunho de evolução continua salvo neste aparelho e será sincronizado automaticamente quando a conexão voltar.</span></div></div>}
         {(notice || error) && <div className={`toast ${error ? 'toast-error' : ''}`} role={error ? 'alert' : 'status'}>{error ? <X size={16} /> : <Check size={16} />}{error || notice}<button onClick={() => { setNotice(''); setError('') }} aria-label="Fechar"><X size={15} /></button></div>}
@@ -1338,7 +1437,7 @@ export default function AtendimentoClinico() {
                                   )}
 
                                   <div className="visit-main-actions">
-                                    {overdue ? (
+                                    {overdue && clinicalSettings.bloquearAcaoVisitaDataAnterior ? (
                                       <>
                                         <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)}><Pencil size={13} />Remarcar</button>
                                         <button type="button" className="btn-pastel-warn small" onClick={() => openRegularizeModal(visit, 'NAO_REALIZADA')}>Não realizada</button>
@@ -1350,6 +1449,7 @@ export default function AtendimentoClinico() {
                                         {visit.Status === 'CONFIRMADA' && <button type="button" className="primary small" onClick={() => void startVisit(visit.VisitaId)}>Iniciar</button>}
                                         {visit.Status === 'EM_ATENDIMENTO' && <button type="button" className="primary small" onClick={() => selectPatient(visit.CodCli, visit.VisitaId)}>Registrar evolução</button>}
                                         {['PENDENTE', 'CONFIRMADA', 'NAO_REALIZADA'].includes(visit.Status) && <button type="button" className="btn-pastel-reschedule small" onClick={() => openReschedule(visit)} title="Remarcar visita"><Pencil size={13} />Remarcar</button>}
+                                        {overdue && <button type="button" className="btn-pastel-warn small" onClick={() => openRegularizeModal(visit, 'NAO_REALIZADA')}>Não realizada</button>}
                                         {['PENDENTE', 'CONFIRMADA'].includes(visit.Status) && <button type="button" className="icon-button btn-pastel-cancel-icon" title="Cancelar visita" aria-label="Cancelar visita" onClick={() => openRegularizeModal(visit, 'CANCELADA')}><X size={16} /></button>}
                                         {visit.Status === 'REALIZADA' && <button type="button" className="btn-pastel-confirm small" onClick={() => openMedicalRecord(visit.CodCli, visit.EvolucaoNoDiaId)}>Ver prontuário</button>}
                                       </>
@@ -1396,6 +1496,7 @@ export default function AtendimentoClinico() {
           patientId={recordPatientId}
           initialEvolutionId={recordEvolutionId}
           canDelete={canDeleteRecords}
+          printFooter={clinicalSettings.rodapeProntuario}
           onBack={() => { setView(recordReturnView); window.history.replaceState(null, '', window.location.pathname) }}
           onNewEvolution={id => selectPatient(id)}
         />
@@ -1404,6 +1505,14 @@ export default function AtendimentoClinico() {
       {view === 'intercorrencias' && <IntercurrenceWorkspace patients={patients} initialPatientId={patient?.id} visitId={activeVisitId} isAdmin={isAdmin} canDelete={canDeleteRecords} onOpenMedicalRecord={id => openMedicalRecord(id)} />}
       {view === 'relatorios' && isAdmin && <ReportsWorkspace onOpenMedicalRecord={openMedicalRecord} />}
       {view === 'acessos' && isAdmin && <AccessWorkspace onAccessChanged={() => { void loadVisits().catch(() => undefined) }} />}
+      {view === 'configuracoes' && isAdmin && (
+        <SettingsWorkspace
+          onSaved={nextSettings => {
+            setClinicalSettings(nextSettings)
+            void loadNotifications().catch(() => undefined)
+          }}
+        />
+      )}
       </div>
     </section>
     {phoneModal && (
@@ -1535,8 +1644,27 @@ export default function AtendimentoClinico() {
       </div>
     )}
     {completedSummary && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setCompletedSummary(null) }}><section className="summary-modal" role="dialog" aria-modal="true" aria-labelledby="summary-title"><div className="modal-header"><div><span className="eyebrow">VISITA CONCLUÍDA</span><h2 id="summary-title">Resumo para compartilhar</h2><p>{completedSummary.phoneWa ? `Destinatário preenchido automaticamente: ${completedSummary.recipientName || 'Responsável'} (${completedSummary.phoneDisplay || completedSummary.phoneWa}).` : 'Nenhum telefone WhatsApp encontrado no cadastro — confira o contato antes de enviar.'}</p></div><button className="icon-button" onClick={() => setCompletedSummary(null)} aria-label="Fechar resumo"><X size={19} /></button></div><pre className="summary-preview">{completedSummary.text}</pre><div className="modal-footer"><button type="button" className="secondary" onClick={() => setCompletedSummary(null)}>Fechar</button><button type="button" className="secondary" onClick={copyCompletedSummary}>{summaryCopied ? <Check size={16} /> : <ClipboardList size={16} />}{summaryCopied ? 'Copiado' : 'Copiar resumo'}</button><a className="primary" href={`https://wa.me/${completedSummary.phoneWa || ''}?text=${encodeURIComponent(completedSummary.text)}`} target="_blank" rel="noreferrer"><WhatsAppIcon size={15} />{completedSummary.phoneWa ? 'Enviar no WhatsApp' : 'Abrir WhatsApp'}<ChevronRight size={16} /></a></div></section></div>}
-    {bookingOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) { setBookingOpen(false); setBookingVisitId(null) } }}><section className="booking-modal booking-modal-grouped" role="dialog" aria-modal="true" aria-labelledby="booking-title"><div className="modal-header"><div><span className="eyebrow">ORGANIZAÇÃO DO CUIDADO</span><h2 id="booking-title">{bookingVisitId ? 'Remarcar visita' : 'Agendar visitas'}</h2><p>{bookingVisitId ? 'Escolha uma nova data e horário.' : 'Busque direto pelo idoso ou selecione um bairro para listar todos os idosos elegíveis.'}</p></div><button className="icon-button" onClick={() => { setBookingOpen(false); setBookingVisitId(null) }} aria-label="Fechar"><X size={19} /></button></div><form onSubmit={createVisit}>
+    {bookingOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) { setBookingOpen(false); setBookingVisitId(null); setBookingConflict(null) } }}><section className="booking-modal booking-modal-grouped" role="dialog" aria-modal="true" aria-labelledby="booking-title"><div className="modal-header"><div><span className="eyebrow">ORGANIZAÇÃO DO CUIDADO</span><h2 id="booking-title">{bookingVisitId ? 'Remarcar visita' : 'Agendar visitas'}</h2><p>{bookingVisitId ? 'Escolha uma nova data e horário.' : clinicalSettings.exigirEscalaAtiva ? 'Busque direto pelo idoso ou selecione um bairro para listar idosos com escala ativa.' : 'Busque direto pelo idoso ou filtre por bairro para agendar uma ou mais visitas.'}</p></div><button className="icon-button" onClick={() => { setBookingOpen(false); setBookingVisitId(null); setBookingConflict(null) }} aria-label="Fechar"><X size={19} /></button></div><form onSubmit={createVisit}>
       {error && <div className="alert error" role="alert" style={{ marginBottom: 12 }}><AlertTriangle size={15} /><span>{error}</span></div>}
+      {bookingConflict && (
+        <div className="booking-conflict-box" role="alert">
+          <div className="booking-conflict-copy">
+            <AlertTriangle size={18} />
+            <div>
+              <strong>Atenção ao intervalo entre visitas</strong>
+              <p>{bookingConflict.message}</p>
+            </div>
+          </div>
+          {bookingConflict.canConfirm && (
+            <div className="booking-conflict-actions">
+              <button type="button" className="secondary small" onClick={() => setBookingConflict(null)}>Ajustar horário</button>
+              <button type="button" className="primary small" onClick={() => void submitVisitRequest(true)}>
+                <Check size={14} />Confirmar mesmo assim
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {!bookingVisitId && <div className="booking-selection-workspace">
         <>
           <div className="booking-neighborhood-picker">
@@ -1546,7 +1674,7 @@ export default function AtendimentoClinico() {
               <input id="booking-neighborhood-search" type="text" role="combobox" aria-autocomplete="list" aria-expanded={bookingNeighborhoodOpen && bookingNeighborhoodSuggestions.length > 0} aria-controls="booking-neighborhood-suggestions" aria-activedescendant={bookingNeighborhoodOpen && bookingNeighborhoodSuggestions[activeBookingNeighborhoodSuggestion] ? `booking-neighborhood-option-${activeBookingNeighborhoodSuggestion}` : undefined} placeholder="Pesquise um bairro (opcional)" value={bookingNeighborhood || bookingNeighborhoodSearch} readOnly={Boolean(bookingNeighborhood)} onFocus={() => setBookingNeighborhoodOpen(true)} onBlur={() => window.setTimeout(() => setBookingNeighborhoodOpen(false), 120)} onChange={event => { setBookingNeighborhoodSearch(event.target.value); setBookingNeighborhoodOpen(true); setActiveBookingNeighborhoodSuggestion(0) }} onKeyDown={handleBookingNeighborhoodKeyDown} />
               {bookingNeighborhood ? <button type="button" className="booking-clear-search" onMouseDown={event => event.preventDefault()} onClick={clearBookingNeighborhood} aria-label="Remover bairro selecionado"><X size={16} /></button> : <span className="booking-search-shortcut" aria-hidden="true">Filtrar</span>}
             </div>
-            {bookingNeighborhoodOpen && bookingNeighborhoodSuggestions.length > 0 && <div id="booking-neighborhood-suggestions" className="booking-suggestions" role="listbox" aria-label="Bairros disponíveis">{bookingNeighborhoodSuggestions.map((group, index) => <button id={`booking-neighborhood-option-${index}`} type="button" role="option" aria-selected={activeBookingNeighborhoodSuggestion === index} className={`booking-suggestion ${activeBookingNeighborhoodSuggestion === index ? 'active' : ''}`} key={neighborhoodKey(group.neighborhood)} onMouseEnter={() => setActiveBookingNeighborhoodSuggestion(index)} onMouseDown={event => event.preventDefault()} onClick={() => chooseBookingNeighborhood(group.neighborhood)}><span><strong>{group.neighborhood}</strong><small>{group.patients.length} {group.patients.length === 1 ? 'idoso' : 'idosos'} com escala ativa</small></span><ChevronRight size={16} /></button>)}</div>}
+            {bookingNeighborhoodOpen && bookingNeighborhoodSuggestions.length > 0 && <div id="booking-neighborhood-suggestions" className="booking-suggestions" role="listbox" aria-label="Bairros disponíveis">{bookingNeighborhoodSuggestions.map((group, index) => <button id={`booking-neighborhood-option-${index}`} type="button" role="option" aria-selected={activeBookingNeighborhoodSuggestion === index} className={`booking-suggestion ${activeBookingNeighborhoodSuggestion === index ? 'active' : ''}`} key={neighborhoodKey(group.neighborhood)} onMouseEnter={() => setActiveBookingNeighborhoodSuggestion(index)} onMouseDown={event => event.preventDefault()} onClick={() => chooseBookingNeighborhood(group.neighborhood)}><span><strong>{group.neighborhood}</strong><small>{group.patients.length} {group.patients.length === 1 ? 'idoso' : 'idosos'}{clinicalSettings.exigirEscalaAtiva ? ' com escala ativa' : ''}</small></span><ChevronRight size={16} /></button>)}</div>}
             {!bookingNeighborhood && bookingNeighborhoodSearch.trim() && bookingCandidatesLoading && <p className="booking-field-hint">Buscando bairros com idosos elegíveis…</p>}
             {!bookingNeighborhood && bookingNeighborhoodSearch.trim() && !bookingCandidatesLoading && !bookingNeighborhoodSuggestions.length && <p className="booking-field-hint">Nenhum bairro encontrado para “{bookingNeighborhoodSearch.trim()}”.</p>}
           </div>
@@ -1557,17 +1685,17 @@ export default function AtendimentoClinico() {
               <input id="booking-patient-search" type="text" autoComplete="off" placeholder={bookingNeighborhood ? `Filtrar idosos em ${bookingNeighborhood}…` : 'Busque direto por nome, código ou CPF'} value={bookingPatientSearch} onChange={event => setBookingPatientSearch(event.target.value)} />
               {bookingPatientSearch && <button type="button" className="booking-clear-search" onClick={() => setBookingPatientSearch('')} aria-label="Limpar busca de idoso"><X size={16} /></button>}
             </div>
-            {(bookingNeighborhood || bookingPatientSearch.trim()) && <div className="booking-patient-results" aria-label="Resultados da busca de idosos">{bookingCandidatesLoading ? <div className="booking-no-results">Pesquisando idosos com escala ativa…</div> : bookingGroupPatients.length ? bookingGroupPatients.map(item => { const id = String(item.id); const checked = bookingPatients.includes(id); return <label className={`booking-patient-option ${checked ? 'selected' : ''}`} key={id}><input type="checkbox" checked={checked} onChange={() => toggleBookingPatient(id, bookingNeighborhood || item.bairro?.trim() || '')} /><span><strong>{bookingPatientLabel(item)}</strong><small>Ficha #{item.id}{!bookingNeighborhood && item.bairro ? ` · ${neighborhoodLabel(item.bairro)}` : ''}{years(item.data_nascimento) ? ` · ${years(item.data_nascimento)} anos` : ''}</small></span></label>}) : <div className="booking-no-results">Nenhum idoso com escala ativa encontrado{bookingNeighborhood ? ` em ${bookingNeighborhood}` : ''}.</div>}</div>}
+            {(bookingNeighborhood || bookingPatientSearch.trim()) && <div className="booking-patient-results" aria-label="Resultados da busca de idosos">{bookingCandidatesLoading ? <div className="booking-no-results">Pesquisando idosos…</div> : bookingGroupPatients.length ? bookingGroupPatients.map(item => { const id = String(item.id); const checked = bookingPatients.includes(id); return <label className={`booking-patient-option ${checked ? 'selected' : ''}`} key={id}><input type="checkbox" checked={checked} onChange={() => toggleBookingPatient(id, bookingNeighborhood || item.bairro?.trim() || '')} /><span><strong>{bookingPatientLabel(item)}</strong><small>Ficha #{item.id}{!bookingNeighborhood && item.bairro ? ` · ${neighborhoodLabel(item.bairro)}` : ''}{years(item.data_nascimento) ? ` · ${years(item.data_nascimento)} anos` : ''}</small></span></label>}) : <div className="booking-no-results">Nenhum idoso{clinicalSettings.exigirEscalaAtiva ? ' com escala ativa' : ''} encontrado{bookingNeighborhood ? ` em ${bookingNeighborhood}` : ''}.</div>}</div>}
           </div>
           {bookingPatients.length > 0 && <div className="booking-selected-patients"><div className="booking-selected-heading"><strong>Selecionados</strong><span>{bookingPatients.length}</span></div>{bookingPatients.map(id => { const item = getBookingPatient(id); const label = item ? bookingPatientLabel(item) : `Idoso #${id}`; return <div className="booking-selected-patient" key={id}><span><strong>{label}</strong><small>Ficha #{id}{item && years(item.data_nascimento) ? ` · ${years(item.data_nascimento)} anos` : ''}</small></span><button type="button" className="booking-clear-search" onClick={() => toggleBookingPatient(id, bookingNeighborhood)} aria-label={`Remover ${label}`}><X size={16} /></button></div>})}</div>}
         </>
       </div>}
       {bookingVisitId && <div className="booking-date-readonly"><CalendarDays size={15} />{(() => { const item = getBookingPatient(bookingPatient); return item ? bookingPatientLabel(item) : `Idoso #${bookingPatient}` })()}</div>}
       {isAdmin && !bookingVisitId && <label className="input-field admin-nurse-field"><span>Enfermeira responsável</span><div className="select-wrap"><select value={bookingNurse} onChange={event => setBookingNurse(event.target.value)} required><option value="">Selecione uma enfermeira habilitada</option>{nurses.map(item => <option value={item.id} key={item.id}>{item.nome}</option>)}</select><ChevronDown size={15} /></div></label>}
-      <div className="booking-fields"><label className="input-field"><span>Data da visita</span><input type="date" value={bookingDate} onChange={event => changeBookingDate(event.target.value)} min={dayKey(new Date())} required /></label><label className="input-field"><span>{bookingVisitId || bookingSelection.length <= 1 ? 'Horário' : 'Primeiro horário'}</span><input type="time" value={bookingTime} onChange={event => setBookingTime(event.target.value)} min={bookingDate === dayKey(new Date()) ? currentLocalTime() : undefined} required /></label></div>
-      {!bookingVisitId && bookingSelection.length > 1 && <div className="booking-sequence"><strong>{bookingSelection.length} visitas · {bookingNeighborhood}</strong>{bookingSelection.map((id, index) => { const item = getBookingPatient(id); const slot = batchTimeSlots[index]; return <div key={id}><span>{index + 1}. {item ? bookingPatientLabel(item) : `Idoso #${id}`}</span><time>{slot && slot.date === bookingDate ? slot.time : 'Fora do dia'}</time></div> })}<small>Intervalo sugerido de 90 minutos entre cada visita.</small></div>}
-      {!bookingVisitId && bookingSelection.length === 0 && <p className="booking-help">Busque direto pelo idoso ou filtre por um bairro para selecionar um ou mais idosos com escala ativa.</p>}
-      <div className="modal-footer"><button type="button" className="secondary" onClick={() => { setBookingOpen(false); setBookingVisitId(null) }}>Voltar</button><button className="primary" disabled={bookingVisitId ? !bookingPatient : !bookingSelection.length || (isAdmin && !bookingNurse) || batchTimeSlots.some(slot => slot.date !== bookingDate)}><CalendarDays size={16} />{bookingVisitId ? 'Salvar novo horário' : bookingSelection.length > 1 ? `Agendar ${bookingSelection.length} visitas` : 'Adicionar à agenda'}</button></div>
+      <div className="booking-fields"><label className="input-field"><span>Data da visita</span><input type="date" value={bookingDate} onChange={event => changeBookingDate(event.target.value)} min={clinicalSettings.bloquearHorarioPassado ? dayKey(new Date()) : undefined} required /></label><label className="input-field"><span>{bookingVisitId || bookingSelection.length <= 1 ? 'Horário' : 'Primeiro horário'}</span><input type="time" value={bookingTime} onChange={event => { setBookingTime(event.target.value); setBookingConflict(null) }} min={clinicalSettings.bloquearHorarioPassado && bookingDate === dayKey(new Date()) ? currentLocalTime() : undefined} required /></label></div>
+      {!bookingVisitId && bookingSelection.length > 1 && <div className="booking-sequence"><strong>{bookingSelection.length} visitas{bookingNeighborhood ? ` · ${bookingNeighborhood}` : ''}</strong>{bookingSelection.map((id, index) => { const item = getBookingPatient(id); const slot = batchTimeSlots[index]; return <div key={id}><span>{index + 1}. {item ? bookingPatientLabel(item) : `Idoso #${id}`}</span><time>{slot && slot.date === bookingDate ? slot.time : 'Fora do dia'}</time></div> })}<small>{batchSpacingMinutes > 0 ? `Espaçamento sugerido de ${batchSpacingMinutes} minutos entre cada visita.` : 'Sem espaçamento automático configurado entre as visitas.'}</small></div>}
+      {!bookingVisitId && bookingSelection.length === 0 && <p className="booking-help">{clinicalSettings.exigirEscalaAtiva ? 'Busque direto pelo idoso ou filtre por um bairro para selecionar um ou mais idosos com escala ativa.' : 'Busque direto pelo idoso ou filtre por um bairro para selecionar um ou mais idosos.'}</p>}
+      <div className="modal-footer"><button type="button" className="secondary" onClick={() => { setBookingOpen(false); setBookingVisitId(null); setBookingConflict(null) }}>Voltar</button><button className="primary" disabled={bookingVisitId ? !bookingPatient : !bookingSelection.length || (isAdmin && !bookingNurse) || batchTimeSlots.some(slot => slot.date !== bookingDate)}><CalendarDays size={16} />{bookingVisitId ? 'Salvar novo horário' : bookingSelection.length > 1 ? `Agendar ${bookingSelection.length} visitas` : 'Adicionar à agenda'}</button></div>
     </form></section></div>}
   </main>
 }

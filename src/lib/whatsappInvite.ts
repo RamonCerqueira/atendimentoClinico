@@ -122,13 +122,13 @@ function firstName(value?: string | null): string {
   return first.charAt(0).toUpperCase() + first.slice(1).toLocaleLowerCase('pt-BR')
 }
 
-export function buildWhatsAppInviteUrl(input: {
-  phoneWa: string
+export function renderWhatsAppInviteText(input: {
   responsibleName?: string | null
   patientName?: string | null
   dataHora: string | Date
   nurseName?: string | null
   confirmUrl: string
+  template?: string | null
 }): string {
   const date = input.dataHora instanceof Date ? input.dataHora : new Date(input.dataHora)
   const dayStr = date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -136,6 +136,19 @@ export function buildWhatsAppInviteUrl(input: {
   const greetingName = firstName(input.responsibleName) || firstName(input.patientName)
   const greeting = greetingName ? `Olá, ${greetingName}!` : 'Olá!'
   const patient = String(input.patientName || 'o paciente').trim()
+  const nurse = String(input.nurseName || 'Equipe de enfermagem').trim()
+
+  const customTemplate = String(input.template || '').trim()
+  if (customTemplate) {
+    return customTemplate
+      .replace(/\{saudacao\}/gi, greeting)
+      .replace(/\{paciente\}/gi, patient)
+      .replace(/\{data\}/gi, dayStr)
+      .replace(/\{hora\}/gi, timeStr)
+      .replace(/\{enfermeira\}/gi, nurse)
+      .replace(/\{link\}/gi, input.confirmUrl)
+  }
+
   const lines = [
     greeting,
     `A equipe de enfermagem da *Cuida e Amor* agendou uma visita clínica para *${patient}*.`,
@@ -145,5 +158,18 @@ export function buildWhatsAppInviteUrl(input: {
     'Por favor, confirme ou responda ao agendamento clicando no link abaixo:',
     input.confirmUrl,
   ].filter(line => line !== '')
-  return `https://wa.me/${input.phoneWa}?text=${encodeURIComponent(lines.join('\n'))}`
+  return lines.join('\n')
+}
+
+export function buildWhatsAppInviteUrl(input: {
+  phoneWa: string
+  responsibleName?: string | null
+  patientName?: string | null
+  dataHora: string | Date
+  nurseName?: string | null
+  confirmUrl: string
+  template?: string | null
+}): string {
+  const text = renderWhatsAppInviteText(input)
+  return `https://wa.me/${input.phoneWa}?text=${encodeURIComponent(text)}`
 }

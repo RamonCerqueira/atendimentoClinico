@@ -213,12 +213,14 @@ export default function MedicalRecordWorkspace({
   patientId,
   initialEvolutionId,
   canDelete = false,
+  printFooter,
   onBack,
   onNewEvolution,
 }: {
   patientId: number
   initialEvolutionId?: number | null
   canDelete?: boolean
+  printFooter?: string
   onBack: () => void
   onNewEvolution: (patientId: number) => void
 }) {
@@ -853,7 +855,7 @@ export default function MedicalRecordWorkspace({
                         {activeEvo.EnfermeiraCoren ? ` · ${activeEvo.EnfermeiraCoren}` : ''}
                         {activeEvo.EnfermeiraCategoria ? ` (${activeEvo.EnfermeiraCategoria})` : ''}
                       </span>
-                      <small>Registro imutável #{activeEvo.EvolucaoId} · {new Date(activeEvo.DataHora).toLocaleString('pt-BR')}</small>
+                      <small>Registro imutável #{activeEvo.EvolucaoId} · {new Date(activeEvo.DataHora).toLocaleString('pt-BR')}{printFooter ? ` · ${printFooter}` : ''}</small>
                     </div>
                   </footer>
                 </article>
@@ -1077,6 +1079,11 @@ export default function MedicalRecordWorkspace({
               </div>
             ))}
           </div>
+          {printFooter && (
+            <footer className="record-print-signature">
+              <small>{printFooter}</small>
+            </footer>
+          )}
         </section>
       )}
     </section>

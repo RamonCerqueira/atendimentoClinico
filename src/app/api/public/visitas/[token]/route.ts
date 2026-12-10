@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTables'
 import { getEffectiveVisitStatus, getVisitStatusLabel, isVisitOverdue } from '@/lib/visitScheduleRules'
 import { checkRateLimit, getClientIp, recordRateLimitHit } from '@/lib/rateLimit'
+import { getClinicalSettings } from '@/lib/clinicalSettings'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -54,6 +55,7 @@ export async function GET(_request: NextRequest, { params }: { params: { token: 
       return NextResponse.json({ sucesso: false, mensagem: 'Agendamento não encontrado ou link expirado.' }, { status: 404, headers: PUBLIC_HEADERS })
     }
 
+    const settings = await getClinicalSettings()
     const now = new Date()
     const overdue = isVisitOverdue(visit.Status, visit.DataHora, now)
     const statusEfetivo = getEffectiveVisitStatus(visit.Status, visit.DataHora, now)
@@ -80,6 +82,8 @@ export async function GET(_request: NextRequest, { params }: { params: { token: 
         canConfirm: visit.Status === 'PENDENTE' && !overdue,
         canReject: visit.Status === 'PENDENTE' && !overdue,
         canRequestChange: visit.Status === 'CONFIRMADA' && !overdue && visit.RespostaCliente !== 'SOLICITOU_ALTERACAO',
+        whatsappCentral: settings.whatsappCentral || null,
+        duracaoCalendarioMinutos: settings.duracaoCalendarioMinutos,
       },
     }, { headers: PUBLIC_HEADERS })
   } catch (error) {

@@ -5,6 +5,8 @@ import { ensureAtendimentoClinicoTables } from '@/lib/ensureAtendimentoClinicoTa
 import { hasPrivilegedAccess, requireActiveClinicalAccess, requireDeletePermission } from '@/lib/profileAccess'
 import { hasScaleForPatientOnDate } from '@/lib/clinicalPatientEligibility'
 import { isVisitOverdue } from '@/lib/visitScheduleRules'
+import { getClinicalSettings } from '@/lib/clinicalSettings'
+import { checkNurseVisitIntervalConflict } from '@/lib/visitIntervalCheck'
 
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   const denied = await requireActiveClinicalAccess(request)
@@ -102,35 +104,46 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     }
 
     if (body.dataHora !== undefined) {
+      const settings = await getClinicalSettings()
+      const isAdmin = hasPrivilegedAccess(request)
+      const ignorarIntervalo = body.ignorarIntervalo === true
       const dataHora = new Date(body.dataHora)
       if (!Number.isFinite(dataHora.getTime())) return NextResponse.json({ sucesso: false, mensagem: 'Data e horário inválidos' }, { status: 400 })
-      if (dataHora.getTime() <= Date.now()) return NextResponse.json({ sucesso: false, mensagem: 'Escolha um horário futuro para a visita' }, { status: 400 })
-      const visits = await prisma.$queryRaw<Array<{ VisitaId: number; CodCli: number; EnfermeiraCodUsu: number; Status: string; DataHora: Date }>>`
-        SELECT TOP 1 VisitaId, CodCli, EnfermeiraCodUsu, Status, DataHora
-        FROM AtendimentoClinicoVisita WHERE VisitaId = ${id} AND ExcluidoEm IS NULL
+      if (settings.bloquearHorarioPassado && dataHora.getTime() <= Date.now()) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Escolha um horário futuro para a visita (bloqueio de horário passado ativo nas configurações).' }, { status: 400 })
+      }
+      const visits = await prisma.$queryRaw<Array<{ VisitaId: number; CodCli: number; EnfermeiraCodUsu: number; Status: string; DataHora: Date; Bairro: string | null }>>`
+        SELECT TOP 1 v.VisitaId, v.CodCli, v.EnfermeiraCodUsu, v.Status, v.DataHora, c.Bairro
+        FROM AtendimentoClinicoVisita v
+        LEFT JOIN CLIENTEs c ON c.CodCli = v.CodCli
+        WHERE v.VisitaId = ${id} AND v.ExcluidoEm IS NULL
       `
       const visit = visits[0]
       if (!visit) return NextResponse.json({ sucesso: false, mensagem: 'Visita não encontrada' }, { status: 404 })
-      if (!hasPrivilegedAccess(request) && Number(visit.EnfermeiraCodUsu) !== userId) {
+      if (!isAdmin && Number(visit.EnfermeiraCodUsu) !== userId) {
         return NextResponse.json({ sucesso: false, mensagem: 'Você só pode remarcar suas próprias visitas' }, { status: 403 })
       }
       if (!['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO', 'NAO_REALIZADA'].includes(visit.Status)) {
         return NextResponse.json({ sucesso: false, mensagem: 'Esta visita não permite remarcação.' }, { status: 400 })
       }
-      if (!await hasScaleForPatientOnDate(Number(visit.CodCli), dataHora)) {
-        return NextResponse.json({ sucesso: false, mensagem: 'O idoso não possui escala ativa para receber esta visita nesta data' }, { status: 400 })
+      if (settings.exigirEscalaAtiva && !await hasScaleForPatientOnDate(Number(visit.CodCli), dataHora)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'O idoso não possui escala ativa para receber esta visita nesta data (regra ativa nas configurações).' }, { status: 400 })
       }
       const nextStatus = visit.Status === 'CONFIRMADA' && !isVisitOverdue(visit.Status, visit.DataHora) ? 'CONFIRMADA' : 'PENDENTE'
       const newToken = randomBytes(16).toString('hex')
-      const updated = await prisma.$transaction(async transaction => {
-        const conflicts = await transaction.$queryRaw<Array<{ VisitaId: number }>>`
-          SELECT TOP 1 VisitaId FROM AtendimentoClinicoVisita WITH (UPDLOCK, HOLDLOCK)
-          WHERE EnfermeiraCodUsu = ${Number(visit.EnfermeiraCodUsu)} AND VisitaId <> ${id}
-            AND ExcluidoEm IS NULL
-            AND Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')
-            AND DataHora > DATEADD(second, -5400, ${dataHora}) AND DataHora < DATEADD(second, 5400, ${dataHora})
-        `
-        if (conflicts.length) return false
+      const result = await prisma.$transaction(async transaction => {
+        const conflict = await checkNurseVisitIntervalConflict({
+          tx: transaction,
+          nurseId: Number(visit.EnfermeiraCodUsu),
+          targetDate: dataHora,
+          targetNeighborhood: visit.Bairro,
+          excludeVisitId: id,
+          settings,
+          isAdmin,
+        })
+        if (conflict.hasConflict && !(ignorarIntervalo && conflict.canOverride)) {
+          return { conflict }
+        }
         await transaction.$executeRaw`
           UPDATE AtendimentoClinicoVisita
           SET DataHora = ${dataHora}, Status = ${nextStatus}, IniciadoEm = NULL, FinalizadoEm = NULL,
@@ -138,25 +151,38 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
               TokenConfirmacao = ${newToken}
           WHERE VisitaId = ${id} AND ExcluidoEm IS NULL
         `
+        const auditDetail = `Remarcada de ${visit.Status} para ${nextStatus} (token rotacionado)${conflict.hasConflict ? ` · exceção ao intervalo de ${conflict.intervalMinutes} min` : ''}`
         await transaction.$executeRaw`
           INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
-          VALUES (${userId}, N'VISITA_REMARCADA', N'VISITA', ${String(id)}, ${Number(visit.CodCli)}, ${`Remarcada de ${visit.Status} para ${nextStatus} (token rotacionado)`})
+          VALUES (${userId}, N'VISITA_REMARCADA', N'VISITA', ${String(id)}, ${Number(visit.CodCli)}, ${auditDetail})
         `
-        return true
+        return { conflict: null }
       }, { isolationLevel: 'Serializable' })
-      if (!updated) return NextResponse.json({ sucesso: false, mensagem: 'A enfermeira já tem outra visita dentro do intervalo de 90 minutos.' }, { status: 409 })
+      if (result.conflict) {
+        return NextResponse.json(
+          {
+            sucesso: false,
+            codigo: 'CONFLITO_INTERVALO',
+            podeConfirmar: result.conflict.canOverride,
+            intervaloMinutos: result.conflict.intervalMinutes,
+            mensagem: result.conflict.message,
+          },
+          { status: 409 },
+        )
+      }
       return NextResponse.json({ sucesso: true })
     }
 
     if (body.acao === 'iniciar') {
+      const settings = await getClinicalSettings()
       const visits = await prisma.$queryRaw<Array<{ CodCli: number; EnfermeiraCodUsu: number; Status: string; DataHora: Date }>>`
         SELECT TOP 1 CodCli, EnfermeiraCodUsu, Status, DataHora FROM AtendimentoClinicoVisita WHERE VisitaId = ${id} AND ExcluidoEm IS NULL
       `
       const visit = visits[0]
       if (!visit) return NextResponse.json({ sucesso: false, mensagem: 'Visita não encontrada' }, { status: 404 })
       if (!hasPrivilegedAccess(request) && Number(visit.EnfermeiraCodUsu) !== userId) return NextResponse.json({ sucesso: false, mensagem: 'Você só pode iniciar suas próprias visitas' }, { status: 403 })
-      if (isVisitOverdue(visit.Status, visit.DataHora)) {
-        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita é de uma data anterior. É obrigatório remarcar, marcar como não realizada ou cancelar.' }, { status: 400 })
+      if (settings.bloquearAcaoVisitaDataAnterior && isVisitOverdue(visit.Status, visit.DataHora)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita é de uma data anterior. É obrigatório remarcar, marcar como não realizada ou cancelar (regra ativa nas configurações).' }, { status: 400 })
       }
       if (visit.Status !== 'CONFIRMADA') return NextResponse.json({ sucesso: false, mensagem: 'Confirme a visita antes de iniciar o atendimento' }, { status: 400 })
       const started = await prisma.$transaction(async tx => {
@@ -176,6 +202,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       return NextResponse.json({ sucesso: true })
     }
 
+    const settings = await getClinicalSettings()
     const status = String(body.status || '').trim().toUpperCase()
     const motivo = String(body.motivo || '').trim().slice(0, 300) || null
     if (!['PENDENTE', 'CONFIRMADA', 'CANCELADA', 'NAO_REALIZADA', 'REALIZADA'].includes(status)) {
@@ -190,8 +217,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       return NextResponse.json({ sucesso: false, mensagem: 'Você só pode atualizar suas próprias visitas' }, { status: 403 })
     }
     if (status === 'CONFIRMADA') {
-      if (isVisitOverdue(visit.Status, visit.DataHora)) {
-        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita é de uma data anterior. É obrigatório remarcar, marcar como não realizada ou cancelar.' }, { status: 400 })
+      if (settings.bloquearAcaoVisitaDataAnterior && isVisitOverdue(visit.Status, visit.DataHora)) {
+        return NextResponse.json({ sucesso: false, mensagem: 'Esta visita é de uma data anterior. É obrigatório remarcar, marcar como não realizada ou cancelar (regra ativa nas configurações).' }, { status: 400 })
       }
       if (visit.Status !== 'PENDENTE') {
         return NextResponse.json({ sucesso: false, mensagem: 'Apenas visitas pendentes podem ser confirmadas.' }, { status: 400 })

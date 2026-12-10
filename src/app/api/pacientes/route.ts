@@ -4,6 +4,7 @@ import { getActiveClinicalAccess } from '@/lib/activeAccessCache'
 import { brazilDateKey } from '@/lib/clinicalPatientEligibility'
 import { getVisitEligiblePatients } from '@/lib/patientQueries'
 import { loadScaleCaregiversMap } from '@/lib/scaleCaregivers'
+import { getClinicalSettings } from '@/lib/clinicalSettings'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -14,9 +15,18 @@ export async function GET(request: NextRequest) {
   const access = await getActiveClinicalAccess(actor.id)
   if (!access.active) return NextResponse.json({ sucesso: false, mensagem: 'Acesso clínico revogado.' }, { status: 403 })
   try {
+    const settings = await getClinicalSettings()
     const params = request.nextUrl.searchParams
     const requestedDate = params.get('data') || brazilDateKey(new Date())!
-    const data = await getVisitEligiblePatients(requestedDate, params.get('busca') || '', Number(params.get('limit') || 8), params.get('bairro') || '', params.get('bairroExato') === '1')
+    const data = await getVisitEligiblePatients(
+      requestedDate,
+      params.get('busca') || '',
+      Number(params.get('limit') || 8),
+      params.get('bairro') || '',
+      params.get('bairroExato') === '1',
+      false,
+      settings.exigirEscalaAtiva,
+    )
     const scaleIds = data.map(row => Number(row.escala_id))
     const teamByScale = await loadScaleCaregiversMap(scaleIds)
     const pacientes = data.map(row => ({

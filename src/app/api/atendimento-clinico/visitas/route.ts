@@ -6,6 +6,8 @@ import { hasPrivilegedAccess, requireActiveClinicalAccess } from '@/lib/profileA
 import { brazilDateKey, hasScaleForPatientOnDate, isValidDateKey } from '@/lib/clinicalPatientEligibility'
 import { brazilDayEndExclusiveUtc, brazilDayStartUtc } from '@/lib/visitScheduleRules'
 import { pickBestVisitPhone } from '@/lib/whatsappInvite'
+import { getClinicalSettings } from '@/lib/clinicalSettings'
+import { checkNurseVisitIntervalConflict } from '@/lib/visitIntervalCheck'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -123,10 +125,13 @@ export async function POST(request: NextRequest) {
     } catch {
       return NextResponse.json({ sucesso: false, mensagem: 'Requisição inválida.' }, { status: 400 })
     }
+    const settings = await getClinicalSettings()
+    const isAdmin = hasPrivilegedAccess(request)
+    const ignorarIntervalo = body.ignorarIntervalo === true
     const codCli = Number(body.codCli)
     const userId = Number(request.headers.get('x-user-id'))
     let enfermeiraCodUsu = userId
-    if (hasPrivilegedAccess(request)) {
+    if (isAdmin) {
       enfermeiraCodUsu = Number(body.enfermeiraCodUsu)
       if (!Number.isInteger(enfermeiraCodUsu) || enfermeiraCodUsu < 1) {
         return NextResponse.json({ sucesso: false, mensagem: 'Selecione uma enfermeira habilitada para a visita' }, { status: 400 })
@@ -141,34 +146,53 @@ export async function POST(request: NextRequest) {
     if (!Number.isInteger(codCli) || codCli < 1 || !Number.isInteger(enfermeiraCodUsu) || !Number.isFinite(dataHora.getTime())) {
       return NextResponse.json({ sucesso: false, mensagem: 'Paciente e data da visita são obrigatórios' }, { status: 400 })
     }
-    if (dataHora.getTime() <= Date.now()) return NextResponse.json({ sucesso: false, mensagem: 'Escolha um horário futuro para a visita' }, { status: 400 })
-    const patient = await prisma.$queryRaw<Array<{ CodCli: number }>>`SELECT TOP 1 CodCli FROM CLIENTEs WHERE CodCli = ${codCli}`
+    if (settings.bloquearHorarioPassado && dataHora.getTime() <= Date.now()) {
+      return NextResponse.json({ sucesso: false, mensagem: 'Escolha um horário futuro para a visita (bloqueio de horário passado ativo nas configurações).' }, { status: 400 })
+    }
+    const patient = await prisma.$queryRaw<Array<{ CodCli: number; Bairro: string | null }>>`SELECT TOP 1 CodCli, Bairro FROM CLIENTEs WHERE CodCli = ${codCli}`
     if (!patient.length) return NextResponse.json({ sucesso: false, mensagem: 'Paciente não encontrado' }, { status: 404 })
-    if (!await hasScaleForPatientOnDate(codCli, dataHora)) {
-      return NextResponse.json({ sucesso: false, mensagem: 'O idoso precisa ter escala ativa e equipe atribuída na data da visita' }, { status: 400 })
+    if (settings.exigirEscalaAtiva && !await hasScaleForPatientOnDate(codCli, dataHora)) {
+      return NextResponse.json({ sucesso: false, mensagem: 'O idoso precisa ter escala ativa e equipe atribuída na data da visita (regra ativa nas configurações).' }, { status: 400 })
     }
     const created = await prisma.$transaction(async transaction => {
-      const conflicts = await transaction.$queryRaw<Array<{ VisitaId: number }>>`
-        SELECT TOP 1 VisitaId FROM AtendimentoClinicoVisita WITH (UPDLOCK, HOLDLOCK)
-        WHERE EnfermeiraCodUsu = ${enfermeiraCodUsu}
-          AND ExcluidoEm IS NULL
-          AND Status IN (N'PENDENTE', N'CONFIRMADA', N'EM_ATENDIMENTO')
-          AND DataHora > DATEADD(second, -5400, ${dataHora}) AND DataHora < DATEADD(second, 5400, ${dataHora})
-      `
-      if (conflicts.length) return { conflict: true as const, visit: null }
+      const conflict = await checkNurseVisitIntervalConflict({
+        tx: transaction,
+        nurseId: enfermeiraCodUsu,
+        targetDate: dataHora,
+        targetNeighborhood: patient[0]?.Bairro,
+        settings,
+        isAdmin,
+      })
+      if (conflict.hasConflict && !(ignorarIntervalo && conflict.canOverride)) {
+        return { conflict, visit: null }
+      }
       const token = randomBytes(16).toString('hex')
       const inserted = await transaction.$queryRaw<any[]>`
         INSERT INTO AtendimentoClinicoVisita (CodCli, EnfermeiraCodUsu, DataHora, TokenConfirmacao)
         OUTPUT INSERTED.VisitaId, INSERTED.CodCli, INSERTED.DataHora, INSERTED.Status, INSERTED.TokenConfirmacao
         VALUES (${codCli}, ${enfermeiraCodUsu}, ${dataHora}, ${token})
       `
+      const auditDetail = conflict.hasConflict
+        ? `Agendada com confirmação de exceção ao intervalo de ${conflict.intervalMinutes} min`
+        : null
       await transaction.$executeRaw`
-        INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli)
-        VALUES (${userId}, N'VISITA_AGENDADA', N'VISITA', ${String(inserted[0].VisitaId)}, ${codCli})
+        INSERT INTO AtendimentoClinicoAuditoria (CodUsu, Acao, Entidade, EntidadeId, CodCli, Detalhes)
+        VALUES (${userId}, N'VISITA_AGENDADA', N'VISITA', ${String(inserted[0].VisitaId)}, ${codCli}, ${auditDetail})
       `
-      return { conflict: false as const, visit: inserted[0] }
+      return { conflict: null, visit: inserted[0] }
     }, { isolationLevel: 'Serializable' })
-    if (created.conflict) return NextResponse.json({ sucesso: false, mensagem: 'A enfermeira já tem uma visita dentro do intervalo de 90 minutos.' }, { status: 409 })
+    if (created.conflict) {
+      return NextResponse.json(
+        {
+          sucesso: false,
+          codigo: 'CONFLITO_INTERVALO',
+          podeConfirmar: created.conflict.canOverride,
+          intervaloMinutos: created.conflict.intervalMinutes,
+          mensagem: created.conflict.message,
+        },
+        { status: 409 },
+      )
+    }
     return NextResponse.json({ sucesso: true, visita: created.visit }, { status: 201 })
   } catch (error) {
     console.error('Falha ao criar visita clínica', error)

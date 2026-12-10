@@ -20,6 +20,8 @@ type PublicVisit = {
   canConfirm: boolean
   canReject: boolean
   canRequestChange: boolean
+  whatsappCentral?: string | null
+  duracaoCalendarioMinutos?: number | null
 }
 
 const rejectReasons = [
@@ -38,7 +40,8 @@ function formatIcsUtc(date: Date) {
 function downloadVisitCalendarIcs(visit: PublicVisit) {
   const start = new Date(visit.dataHora)
   if (Number.isNaN(start.getTime())) return
-  const end = new Date(start.getTime() + 60 * 60 * 1000)
+  const durationMinutes = Math.max(15, Math.min(240, Number(visit.duracaoCalendarioMinutos || 60)))
+  const end = new Date(start.getTime() + durationMinutes * 60 * 1000)
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -119,8 +122,9 @@ export default function ConfirmVisitPublicPage() {
   }
 
   const visitDate = visit ? new Date(visit.dataHora) : null
-  const centralWhatsAppUrl = CENTRAL_WHATSAPP
-    ? `https://wa.me/${CENTRAL_WHATSAPP}?text=${encodeURIComponent(
+  const activeCentralWa = String(visit?.whatsappCentral || CENTRAL_WHATSAPP || '').replace(/\D/g, '')
+  const centralWhatsAppUrl = activeCentralWa
+    ? `https://wa.me/${activeCentralWa}?text=${encodeURIComponent(
       visit
         ? `Olá, equipe Cuida e Amor! Gostaria de falar sobre a visita clínica de ${visit.paciente} (${visitDate?.toLocaleDateString('pt-BR')} às ${visitDate?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}).`
         : 'Olá, equipe Cuida e Amor! Preciso de ajuda com um agendamento de visita clínica.',

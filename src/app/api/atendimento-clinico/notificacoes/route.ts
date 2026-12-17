@@ -98,7 +98,7 @@ export async function GET(request: NextRequest) {
         WHERE sh.Deletar IS NULL OR sh.Deletar <> N'S'
         GROUP BY sh.Pedido
       ), EscalasComFimProximo AS (
-        SELECT sv.Pedido, sv.CodCli, sv.Responsavel,
+        SELECT sv.Pedido, sv.CodCli, sv.CodCli1, sv.Responsavel,
           CASE WHEN sv.DataSaida < sv.DataInicio THEN up.UltimoPlantao ELSE CAST(sv.DataSaida AS date) END AS DataFim
         FROM Servico sv
         LEFT JOIN UltimosPlantoes up ON up.Pedido = sv.Pedido
@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
       SELECT TOP 100 c.CodCli, COALESCE(c.Cliente, c.Razao) AS NomePaciente, c.Bairro, c.Cidade,
         escala.Pedido, CONVERT(varchar(10), escala.DataFim, 23) AS DataFim, escala.Responsavel
       FROM EscalasComFimProximo escala
-      INNER JOIN CLIENTEs c ON escala.CodCli = c.CodCli OR escala.CodCli = c.CodCli1
+      INNER JOIN CLIENTEs c ON escala.CodCli = c.CodCli OR escala.CodCli = c.CodCli1 OR (c.CodCli1 IS NOT NULL AND c.CodCli1 > 0 AND escala.CodCli1 = c.CodCli1)
       INNER JOIN Segmento seg ON seg.CodSeg = c.CodSeg
       WHERE (UPPER(seg.Segmento) LIKE N'%PACIENTE%' OR UPPER(seg.Segmento) LIKE N'%IDOSO%' OR c.CodSeg = 2)
         AND (c.Situacao IS NULL OR LTRIM(RTRIM(c.Situacao)) IN (N'', N'A')) AND c.InativoDesde IS NULL

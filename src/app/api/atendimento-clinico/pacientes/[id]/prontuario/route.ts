@@ -61,10 +61,13 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         SELECT TOP 150 e.*, s.Usuario AS Enfermeira,
           av.NomeCompleto AS EnfermeiraNomeCompleto,
           av.Coren AS EnfermeiraCoren,
-          av.CategoriaProfissional AS EnfermeiraCategoria
+          av.CategoriaProfissional AS EnfermeiraCategoria,
+          COALESCE(NULLIF(LTRIM(RTRIM(avEdit.NomeCompleto)), ''), sEdit.Usuario) AS AtualizadoPorNome
         FROM AtendimentoClinicoEvolucao e
         LEFT JOIN Senha s ON s.CodUsu = e.EnfermeiraCodUsu
         LEFT JOIN AtendimentoClinicoAcessoVinculo av ON av.CodUsu = e.EnfermeiraCodUsu
+        LEFT JOIN Senha sEdit ON sEdit.CodUsu = e.AtualizadoPor
+        LEFT JOIN AtendimentoClinicoAcessoVinculo avEdit ON avEdit.CodUsu = e.AtualizadoPor
         WHERE e.CodCli = ${codCli} AND e.ExcluidoEm IS NULL
         ORDER BY e.DataHora DESC, e.EvolucaoId DESC
       `,
@@ -115,10 +118,11 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
           COALESCE(NULLIF(LTRIM(RTRIM(respEscala.Cliente)), ''), respEscala.Razao, NULLIF(LTRIM(RTRIM(sv.Cliente1)), '')) AS Contratante
         FROM Servico sv
         LEFT JOIN CLIENTEs respEscala ON respEscala.CodCli = COALESCE(sv.CodCli1, ${respId || null})
-        WHERE sv.CodCli = ${codCli} OR (${respId > 0 ? 1 : 0} = 1 AND sv.CodCli = ${respId})
+        WHERE sv.CodCli = ${codCli} OR (${respId > 0 ? 1 : 0} = 1 AND (sv.CodCli = ${respId} OR sv.CodCli1 = ${respId}))
         ORDER BY
           CASE WHEN (sv.Status IS NULL OR LTRIM(RTRIM(sv.Status)) IN (N'', N'ATIVO', N'ATIVA'))
             AND (sv.DataSaida IS NULL OR sv.DataSaida >= CAST(SYSUTCDATETIME() AS date)) THEN 0 ELSE 1 END,
+          CASE WHEN sv.CodCli = ${codCli} THEN 0 WHEN sv.CodCli = ${respId} THEN 1 ELSE 2 END,
           sv.DataInicio DESC, sv.Pedido DESC
       `,
       prisma.$queryRaw<Array<Record<string, any>>>`

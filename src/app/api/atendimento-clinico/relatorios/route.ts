@@ -95,7 +95,7 @@ export async function GET(request: NextRequest) {
       OUTER APPLY (
         SELECT TOP 1 CAST(sv.Pedido AS nvarchar(50)) AS EscalaId
         FROM Servico sv
-        WHERE sv.Codcli IN (c.CodCli, c.CodCli1)
+        WHERE (sv.Codcli = c.CodCli OR sv.Codcli = c.CodCli1 OR (c.CodCli1 IS NOT NULL AND c.CodCli1 > 0 AND sv.CodCli1 = c.CodCli1))
           AND sv.DataInicio IS NOT NULL AND CAST(sv.DataInicio AS date) <= CAST(v.DataHora AS date)
           AND (sv.Status IS NULL OR LTRIM(RTRIM(sv.Status)) IN (N'', N'ATIVO', N'ATIVA'))
           AND (
@@ -110,7 +110,7 @@ export async function GET(request: NextRequest) {
             OR EXISTS (SELECT 1 FROM Servico1 sh WHERE sh.Pedido = sv.Pedido AND (sh.Deletar IS NULL OR sh.Deletar <> N'S')
               AND (COALESCE(sh.CodInd, 0) > 0 OR COALESCE(sh.CodInd2, 0) > 0 OR COALESCE(sh.CodInd3, 0) > 0))
           )
-        ORDER BY sv.DataInicio DESC, sv.Pedido DESC
+        ORDER BY CASE WHEN sv.Codcli = c.CodCli THEN 0 WHEN sv.Codcli = c.CodCli1 THEN 1 ELSE 2 END, sv.DataInicio DESC, sv.Pedido DESC
       ) sc
       OUTER APPLY (
         SELECT TRY_CONVERT(date, CONCAT(c.Ano_Nasc, '-', RIGHT('0' + CAST(c.Mes_Nasc AS varchar(2)), 2), '-', RIGHT('0' + CAST(c.Dia_Nasc AS varchar(2)), 2)), 23) AS DataNascimento

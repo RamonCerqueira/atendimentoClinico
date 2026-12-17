@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Activity, AlertTriangle, ArrowLeft, ArrowLeftRight, CalendarDays, Camera, Check, ChevronLeft, ChevronRight,
-  ClipboardCheck, ClipboardList, Clock3, Copy, FileText, HeartPulse, MapPin, Pill, Plus, Printer,
+  ClipboardCheck, ClipboardList, Clock3, Copy, FileText, HeartPulse, MapPin, Pencil, Pill, Plus, Printer,
   RefreshCw, Search, ShieldAlert, Star, Stethoscope, Trash2, TrendingUp, UserRound,
 } from 'lucide-react'
 import {
@@ -12,6 +12,7 @@ import {
 import ClinicalAttachmentsPanel, { type ClinicalAttachment } from '@/components/clinical-attachments-panel'
 import GeriatricScalesPanel, { type GeriatricScaleRow } from '@/components/geriatric-scales-panel'
 import ClinicalMedicationsPanel, { type ClinicalMedication } from '@/components/clinical-medications-panel'
+import EditEvolutionModal from '@/components/edit-evolution-modal'
 import { parseCareRoutine } from './care-plan-workspace'
 
 type RecordPatient = {
@@ -32,8 +33,9 @@ type RecordAnamnesis = {
   FichaAnamnese_Medicamento?: { MedicamentoId: number; Nome?: string | null; Dose?: string | null; Horarios?: string | null; Motivo?: string | null }[]
 }
 type RecordEvolution = {
-  EvolucaoId: number; CodCli: number; VisitaId?: number | null; DataHora: string; Enfermeira?: string | null
+  EvolucaoId: number; CodCli: number; EnfermeiraCodUsu?: number; VisitaId?: number | null; DataHora: string; Enfermeira?: string | null
   EnfermeiraNomeCompleto?: string | null; EnfermeiraCoren?: string | null; EnfermeiraCategoria?: string | null
+  AtualizadoEm?: string | null; AtualizadoPor?: number | null; AtualizadoPorNome?: string | null
   PressaoArterial?: string | null; Spo2?: string | null; FrequenciaCardiaca?: string | null
   Temperatura?: string | null; FrequenciaRespiratoria?: string | null; Hgt?: string | null
   Consciencia?: string | null; CondicaoGeral?: string | null; Pele?: string | null; Observacoes?: string | null
@@ -213,6 +215,8 @@ export default function MedicalRecordWorkspace({
   patientId,
   initialEvolutionId,
   canDelete = false,
+  currentUserId,
+  isAdmin = false,
   printFooter,
   onBack,
   onNewEvolution,
@@ -220,6 +224,8 @@ export default function MedicalRecordWorkspace({
   patientId: number
   initialEvolutionId?: number | null
   canDelete?: boolean
+  currentUserId?: number
+  isAdmin?: boolean
   printFooter?: string
   onBack: () => void
   onNewEvolution: (patientId: number) => void
@@ -231,6 +237,7 @@ export default function MedicalRecordWorkspace({
   const [tab, setTab] = useState<'evolucoes' | 'contexto' | 'escalas' | 'anexos' | 'ocorrencias'>('evolucoes')
   const [consolidatedPrint, setConsolidatedPrint] = useState(false)
   const [selectedEvoId, setSelectedEvoId] = useState<number | null>(initialEvolutionId ?? null)
+  const [editingEvo, setEditingEvo] = useState<RecordEvolution | null>(null)
   const [evoSearch, setEvoSearch] = useState('')
   const [compareMode, setCompareMode] = useState(false)
   const [compareA, setCompareA] = useState<number | null>(null)
@@ -707,6 +714,12 @@ export default function MedicalRecordWorkspace({
                       <h2>{new Date(activeEvo.DataHora).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
                       <p>
                         <Clock3 size={13} />{new Date(activeEvo.DataHora).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · Profissional: <strong>{activeEvo.Enfermeira || 'Equipe clínica'}</strong>
+                        {activeEvo.AtualizadoEm && (
+                          <span style={{ marginLeft: 8, opacity: 0.8 }}>
+                            · Editado em {new Date(activeEvo.AtualizadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            {activeEvo.AtualizadoPorNome ? ` por ${activeEvo.AtualizadoPorNome}` : ''}
+                          </span>
+                        )}
                       </p>
                     </div>
                     <div className="record-sheet-nav no-print">
@@ -733,6 +746,11 @@ export default function MedicalRecordWorkspace({
                             <ChevronRight size={16} />
                           </button>
                         </>
+                      )}
+                      {(isAdmin || (currentUserId != null && Number(activeEvo.EnfermeiraCodUsu) === currentUserId)) && (
+                        <button type="button" className="secondary small" onClick={() => setEditingEvo(activeEvo)} title="Editar esta evolução concluída (registrado em auditoria)">
+                          <Pencil size={14} />Editar
+                        </button>
                       )}
                       {canDelete && (
                         <button type="button" className="danger-ghost-btn" onClick={() => void handleDeleteEvolution(activeEvo.EvolucaoId)} title="Excluir esta evolução">
@@ -1085,6 +1103,19 @@ export default function MedicalRecordWorkspace({
             </footer>
           )}
         </section>
+      )}
+      {editingEvo && (
+        <EditEvolutionModal
+          patientId={patientId}
+          patientName={paciente.nome}
+          evolution={editingEvo}
+          onClose={() => setEditingEvo(null)}
+          onSaved={async message => {
+            setEditingEvo(null)
+            setNotice(message)
+            await load()
+          }}
+        />
       )}
     </section>
   )

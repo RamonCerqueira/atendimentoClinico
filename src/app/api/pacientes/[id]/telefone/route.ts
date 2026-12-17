@@ -39,13 +39,13 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       FROM CLIENTEs c
       WHERE c.CodCli = ${codCli}
         AND (
-          EXISTS (SELECT 1 FROM Servico s WHERE s.CodCli = c.CodCli)
+          EXISTS (SELECT 1 FROM Servico s WHERE s.CodCli = c.CodCli OR (c.CodCli1 IS NOT NULL AND c.CodCli1 > 0 AND s.CodCli1 = c.CodCli1))
           OR EXISTS (SELECT 1 FROM AtendimentoClinicoVisita v WHERE v.CodCli = c.CodCli)
           OR EXISTS (
             SELECT 1 FROM CLIENTEs p
             WHERE p.CodCli1 = c.CodCli
               AND (
-                EXISTS (SELECT 1 FROM Servico s2 WHERE s2.CodCli = p.CodCli)
+                EXISTS (SELECT 1 FROM Servico s2 WHERE s2.CodCli = p.CodCli OR s2.CodCli1 = c.CodCli)
                 OR EXISTS (SELECT 1 FROM AtendimentoClinicoVisita v2 WHERE v2.CodCli = p.CodCli)
               )
           )

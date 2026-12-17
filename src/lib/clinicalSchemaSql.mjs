@@ -64,6 +64,7 @@ export const CLINICAL_SCHEMA_DDL_BATCH_1 = `
       SatisfacaoEquipeManha TINYINT NULL, SatisfacaoEquipeTarde TINYINT NULL,
       SatisfacaoMonitoramentoComunicacao TINYINT NULL, SatisfacaoSuporteEnfermagem TINYINT NULL,
       SatisfacaoCuidadoresDia TINYINT NULL, SatisfacaoCuidadoresNoite TINYINT NULL,
+      AtualizadoEm DATETIME2 NULL, AtualizadoPor INT NULL,
       ExcluidoEm DATETIME2 NULL, ExcluidoPor INT NULL, MotivoExclusao NVARCHAR(300) NULL
     );
     CREATE INDEX IX_AtClinEvo_CodCli_DataHora ON AtendimentoClinicoEvolucao(CodCli, DataHora DESC);
@@ -77,6 +78,8 @@ export const CLINICAL_SCHEMA_DDL_BATCH_1 = `
     IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'SatisfacaoSuporteEnfermagem' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD SatisfacaoSuporteEnfermagem TINYINT NULL;
     IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'SatisfacaoCuidadoresDia' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD SatisfacaoCuidadoresDia TINYINT NULL;
     IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'SatisfacaoCuidadoresNoite' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD SatisfacaoCuidadoresNoite TINYINT NULL;
+    IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'AtualizadoEm' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD AtualizadoEm DATETIME2 NULL;
+    IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'AtualizadoPor' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD AtualizadoPor INT NULL;
     IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoEm' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD ExcluidoEm DATETIME2 NULL;
     IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'ExcluidoPor' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD ExcluidoPor INT NULL;
     IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE Name=N'MotivoExclusao' AND Object_ID=Object_ID(N'AtendimentoClinicoEvolucao')) ALTER TABLE AtendimentoClinicoEvolucao ADD MotivoExclusao NVARCHAR(300) NULL;

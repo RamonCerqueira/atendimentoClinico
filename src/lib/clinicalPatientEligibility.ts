@@ -19,7 +19,9 @@ export async function hasScaleForPatientOnDate(codCli: number, visitDate: Date |
   const eligible = await prisma.$queryRaw<Array<{ Pedido: number }>>`
     SELECT TOP 1 sv.Pedido
     FROM CLIENTEs c
-    JOIN Servico sv ON sv.Codcli = c.CodCli OR sv.Codcli = c.CodCli1
+    JOIN Servico sv ON sv.Codcli = c.CodCli
+      OR sv.Codcli = c.CodCli1
+      OR (c.CodCli1 IS NOT NULL AND c.CodCli1 > 0 AND sv.CodCli1 = c.CodCli1)
     WHERE c.CodCli = ${codCli}
       AND sv.DataInicio IS NOT NULL
       AND CAST(sv.DataInicio AS date) <= CAST(${dateKey} AS date)
@@ -40,7 +42,9 @@ export async function hasScaleForPatientOnDate(codCli: number, visitDate: Date |
             AND (COALESCE(sh.CodInd, 0) > 0 OR COALESCE(sh.CodInd2, 0) > 0 OR COALESCE(sh.CodInd3, 0) > 0)
         )
       )
-    ORDER BY sv.DataInicio DESC, sv.Pedido DESC
+    ORDER BY
+      CASE WHEN sv.Codcli = c.CodCli THEN 0 WHEN sv.Codcli = c.CodCli1 THEN 1 ELSE 2 END,
+      sv.DataInicio DESC, sv.Pedido DESC
   `
   return eligible.length > 0
 }

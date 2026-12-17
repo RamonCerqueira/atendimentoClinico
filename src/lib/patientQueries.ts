@@ -76,8 +76,8 @@ export async function getVisitEligiblePatients(
         COALESCE(NULLIF(LTRIM(RTRIM(respEscala.Cliente)), ''), respEscala.Razao, NULLIF(LTRIM(RTRIM(sv.Cliente1)), '')) AS Contratante
       FROM EscalasAtivas sv
       LEFT JOIN CLIENTEs respEscala ON respEscala.CodCli = COALESCE(sv.CodCli1, c.CodCli1)
-      WHERE (sv.CodCli = c.CodCli OR sv.CodCli = c.CodCli1)
-      ORDER BY sv.DataInicio DESC, sv.Pedido DESC
+      WHERE (sv.CodCli = c.CodCli OR sv.CodCli = c.CodCli1 OR (c.CodCli1 IS NOT NULL AND c.CodCli1 > 0 AND sv.CodCli1 = c.CodCli1))
+      ORDER BY CASE WHEN sv.CodCli = c.CodCli THEN 0 WHEN sv.CodCli = c.CodCli1 THEN 1 ELSE 2 END, sv.DataInicio DESC, sv.Pedido DESC
     ) sc
     WHERE (c.Situacao IS NULL OR LTRIM(RTRIM(c.Situacao)) IN (N'', N'A')) AND c.InativoDesde IS NULL
       AND (UPPER(seg.Segmento) LIKE N'%PACIENTE%' OR UPPER(seg.Segmento) LIKE N'%IDOSO%' OR c.CodSeg = 2)

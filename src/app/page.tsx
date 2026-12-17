@@ -1487,13 +1487,15 @@ export default function AtendimentoClinico() {
     </div> : <div className={`directory-prompt ${patient ? 'selected-patient-prompt' : ''}`}>{patient ? <><span className="directory-prompt-label">PACIENTE EM ATENDIMENTO</span><strong>{patient.nome || patient.razao}</strong><span>Ficha #{patient.id}{patient.bairro ? ` · ${patient.bairro}` : ''}</span></> : <><div className="empty-icon"><UsersRound size={21} /></div><strong>Encontre um idoso</strong><span>Digite o nome, bairro ou código no campo acima.</span></>}</div>}
   </div>
 </section>
-        <section className="patient-detail"><PatientWorkspace patient={patient} scale={patientScale} profile={medicalProfilePatientId === patient?.id ? medicalProfile : null} evolutions={evolutionsPatientId === patient?.id ? evolutions : []} form={form} setForm={updatePatientForm} saving={saving} draftState={draftState} draftOwnerName={draftOwnerName} onSave={event => saveEvolution(event, activeVisitId || undefined)} onToggle={toggleList} plan={carePlanPatientId === patient?.id ? carePlan : null} planVersions={carePlanPatientId === patient?.id ? carePlanVersions : []} planDraft={carePlanPatientId === patient?.id ? carePlanDraft : blankCarePlan} setPlanDraft={setCarePlanDraft} savingPlan={savingCarePlan} onSavePlan={saveCarePlan} canDelete={canDeleteRecords} onDeleteEvolution={deleteEvolution} onOpenMedicalRecord={openMedicalRecord} /></section>
+        <section className="patient-detail"><PatientWorkspace patient={patient} scale={patientScale} profile={medicalProfilePatientId === patient?.id ? medicalProfile : null} evolutions={evolutionsPatientId === patient?.id ? evolutions : []} form={form} setForm={updatePatientForm} saving={saving} draftState={draftState} draftOwnerName={draftOwnerName} onSave={event => saveEvolution(event, activeVisitId || undefined)} onToggle={toggleList} plan={carePlanPatientId === patient?.id ? carePlan : null} planVersions={carePlanPatientId === patient?.id ? carePlanVersions : []} planDraft={carePlanPatientId === patient?.id ? carePlanDraft : blankCarePlan} setPlanDraft={setCarePlanDraft} savingPlan={savingCarePlan} onSavePlan={saveCarePlan} canDelete={canDeleteRecords} currentUserId={user?.id} isAdmin={isAdmin} onDeleteEvolution={deleteEvolution} onEvolutionEdited={async message => { if (patient) await loadEvolutions(patient.id); setNotice(message) }} onOpenMedicalRecord={openMedicalRecord} /></section>
       </div>}
       {view === 'prontuario' && recordPatientId && (
         <MedicalRecordWorkspace
           patientId={recordPatientId}
           initialEvolutionId={recordEvolutionId}
           canDelete={canDeleteRecords}
+          currentUserId={user?.id}
+          isAdmin={isAdmin}
           printFooter={clinicalSettings.rodapeProntuario}
           onBack={() => { setView(recordReturnView); window.history.replaceState(null, '', window.location.pathname) }}
           onNewEvolution={id => selectPatient(id)}

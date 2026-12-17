@@ -15,9 +15,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     const codCli = Number(params.id)
     if (!Number.isInteger(codCli) || codCli < 1) return NextResponse.json({ sucesso: false, mensagem: 'Paciente inválido' }, { status: 400 })
     const rows = await prisma.$queryRaw<any[]>`
-      SELECT TOP 150 e.*, s.Usuario AS Enfermeira
+      SELECT TOP 150 e.*, s.Usuario AS Enfermeira, sEdit.Usuario AS AtualizadoPorNome
       FROM AtendimentoClinicoEvolucao e
       LEFT JOIN Senha s ON s.CodUsu = e.EnfermeiraCodUsu
+      LEFT JOIN Senha sEdit ON sEdit.CodUsu = e.AtualizadoPor
       WHERE e.CodCli = ${codCli} AND e.ExcluidoEm IS NULL
       ORDER BY e.DataHora DESC, e.EvolucaoId DESC
     `

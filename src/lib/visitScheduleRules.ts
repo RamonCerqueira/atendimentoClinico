@@ -1,4 +1,5 @@
 export const OPEN_VISIT_STATUSES = ['PENDENTE', 'CONFIRMADA', 'EM_ATENDIMENTO'] as const
+export const OVERDUE_ELIGIBLE_STATUSES = ['PENDENTE', 'CONFIRMADA'] as const
 
 const brazilDateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Sao_Paulo',
@@ -40,12 +41,13 @@ export function isVisitPastDay(dataHora: Date | string, now: Date = new Date()):
 
 /**
  * Regra diária:
- * Uma visita aberta (PENDENTE, CONFIRMADA ou EM_ATENDIMENTO) está vencida
- * apenas quando a data da visita é anterior ao dia atual (não realizada na data).
- * No mesmo dia não há bloqueio por horário.
+ * Uma visita ainda não iniciada (PENDENTE ou CONFIRMADA) está vencida
+ * quando a data da visita é anterior ao dia atual (não realizada na data).
+ * Visitas já iniciadas (EM_ATENDIMENTO) não vencem — ficam aguardando o
+ * salvamento/conclusão da evolução clínica sem exigir remarcação.
  */
 export function isVisitOverdue(status: string, dataHora: Date | string, now: Date = new Date()): boolean {
-  if (!OPEN_VISIT_STATUSES.includes(status as (typeof OPEN_VISIT_STATUSES)[number])) return false
+  if (!OVERDUE_ELIGIBLE_STATUSES.includes(status as (typeof OVERDUE_ELIGIBLE_STATUSES)[number])) return false
   const date = dataHora instanceof Date ? dataHora : new Date(dataHora)
   if (Number.isNaN(date.getTime())) return false
   return isVisitPastDay(date, now)

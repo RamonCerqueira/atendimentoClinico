@@ -236,7 +236,7 @@ export default function AtendimentoClinico() {
     if (!fromUrl) { setLoaded(true); return }
     setView('pacientes')
     try {
-      const result = await api(`/api/pacientes?data=${dayKey(new Date())}&limit=8&busca=${fromUrl}`)
+      const result = await api(`/api/pacientes?data=${dayKey(new Date())}&codCli=${fromUrl}`)
       const linkedPatient: Patient | undefined = (result.data || result.clientes || []).find((item: Patient) => item.id === fromUrl)
       if (linkedPatient) {
         setPatients(current => current.some(item => item.id === linkedPatient.id) ? current : [...current, linkedPatient])
@@ -661,7 +661,7 @@ export default function AtendimentoClinico() {
     }
     setPatientId(id); setActiveVisitId(normalizedVisitId); setActiveDraftNurseId(normalizedNurseId); setPatientSearch(''); setActiveSuggestion(0); setView('pacientes'); setNotice(''); setError(''); window.history.replaceState(null, '', `?paciente=${id}`)
     if (!cached) {
-      api(`/api/pacientes?data=${dayKey(new Date())}&limit=1&busca=${id}`)
+      api(`/api/pacientes?data=${dayKey(new Date())}&codCli=${id}`)
         .then(result => {
           const found: Patient | undefined = (result.data || result.clientes || []).find((item: Patient) => item.id === id)
           if (!found || currentPatientIdRef.current !== id) return

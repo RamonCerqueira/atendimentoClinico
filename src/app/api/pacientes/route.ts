@@ -21,6 +21,8 @@ export async function GET(request: NextRequest) {
     const restrictToNurse = !isAdmin && settings.restringirPacientesCarteiraEnfermeira ? actor.id : null
     const params = request.nextUrl.searchParams
     const requestedDate = params.get('data') || brazilDateKey(new Date())!
+    const exactCodCliRaw = Number(params.get('codCli'))
+    const exactCodCli = Number.isInteger(exactCodCliRaw) && exactCodCliRaw > 0 ? exactCodCliRaw : null
     const data = await getVisitEligiblePatients(
       requestedDate,
       params.get('busca') || '',
@@ -28,8 +30,9 @@ export async function GET(request: NextRequest) {
       params.get('bairro') || '',
       params.get('bairroExato') === '1',
       false,
-      settings.exigirEscalaAtiva,
-      restrictToNurse,
+      exactCodCli ? false : settings.exigirEscalaAtiva,
+      exactCodCli ? null : restrictToNurse,
+      exactCodCli,
     )
     const scaleIds = data.map(row => Number(row.escala_id))
     const teamByScale = await loadScaleCaregiversMap(scaleIds)
